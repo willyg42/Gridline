@@ -473,6 +473,9 @@ func (look *sheetLook) colourKept(laid *model.SliceExportStream) {
 		row := &laid.Kept[index]
 		for at := range row.Items {
 			item := &row.Items[at]
+			if item.Hidden != "" {
+				continue
+			}
 			highlighted := false
 			var scale string
 			for _, each := range rules {

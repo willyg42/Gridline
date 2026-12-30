@@ -66,3 +66,9 @@ test("a pivot that does not reach the same days shows no comparison for the peri
 	assert.equal(compute(false).base, 13, "a value that does not ask is compared as before");
 	assert.equal(matrix.shownValue(measure, october.key, matrix.columns[0].key), null, "a chart leaves the point out");
 });
+
+test("a pivot that hides small groups reads no other days", () => {
+	const asked = sameDaysRequest({ hideSmall: { below: 5 } }, pivot, spans);
+	assert.equal(asked.request, null);
+	assert.match(asked.text, /^Oct 2026 is not compared with the same days last year: this pivot hides small groups/);
+});

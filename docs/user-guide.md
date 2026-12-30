@@ -254,7 +254,10 @@ the source table.
   Undoing or lifting the restriction changes no schedule by itself: the message
   names those that still leave the column out, with **Put it back**. Each such
   schedule's card says so too, with its own **Put it back**, whichever sheet is
-  showing and also after a reload. When a sheet of a schedule would lose its only
+  showing and also after a reload. It asks first, naming who receives the
+  values, and a pack with several sheets leaving the column out can put it back
+  on all of them at once. Until then each run's email says the column is still
+  left out. When a sheet of a schedule would lose its only
   row or column field, the dialog says which and offers to leave that sheet out
   (or to pause a schedule that has nothing else) until the restriction is
   lifted and you put it back: lifting alone sends nothing again. The card says
@@ -1162,8 +1165,10 @@ starts it again.
   against its region, and a region against the grand total. **% of parent column
   total** does the same across: with quarters under years, each quarter against
   its year; with one column field, against the row's total. The parent's total is
-  its true one, over every row, also when a Top N, a value filter or the row
-  limit leaves some out, so the lines shown can add up to less than 100%. *Other*
+  the one its line shows. Where a Top N or value filter leaves rows out inside a
+  group, its subtotal says *of rows shown* and the shares are of that, so they
+  add up to 100% of it; an average has no such subtotal, so no share. A group's
+  own share of the grand total is its subtotal over the *Total of all rows*. *Other*
   is a share of the same parent. An average or a median is divided by the
   parent's own average or median, so those do not add up to 100%. Sorting, value
   filters, colour rules, charts, files and emails use the shares as shown.
@@ -1196,6 +1201,7 @@ starts it again.
   value is better (revenue or cost) and each change is marked **F** or **U**
   and coloured. Choose **Neither (headcount)** where a change is not good or bad
   in itself: it keeps its sign and its highlight, with no colour and no letter.
+  A count compared with another period starts there.
   With letters, the first heading above them says what they mean, *F = better,
   U = worse*, and so does **Details** in the bar above the pivot. Untick
   **Mark changes F (better) or U (worse)** to leave the letters out:
@@ -1515,6 +1521,55 @@ starts it again.
   has read it.
 - Double-click any value or total to open the rows behind it in a new worksheet.
 
+### Hiding small groups
+
+A pivot of pay by department and grade can show one person's exact pay: a group
+of one has a median, a sum and a largest value that are all theirs. In the Pivot
+panel's **Layout**, tick **Hide groups of fewer than 5 rows** (the number can be
+2 to 1,000). It is off until you tick it, it is saved with the workbook, and
+Ctrl+Z undoes it.
+
+- Any cell, subtotal or total worked out from fewer rows than that shows
+  **<5** for every value, counts included.
+- Where a total less the figures beside it would give such a cell away, the next
+  smallest figures that are needed show **hidden** too.
+- Shares, differences, ranks, running totals, trends, *Other* rows and compared
+  tables worked out from a hidden figure are hidden. A Top N or value filter
+  ranks only the rows that are shown. A formula that reads the pivot, such as
+  `GETPIVOTDATA`, gets the mark, not the figure.
+- The server does the hiding: a hidden figure is not sent to the browser, a
+  chart, a highlight, a file or an email. The banner, the file's record and the
+  email say the rule and how many values it hid. A schedule made from the pivot
+  keeps it on every run.
+- A pivot that hides small groups is read whole to check it, so a very large one
+  is refused until it has fewer fields or a filter. It is not compared with the
+  same days last year, or with its own table.
+- Beside a compared table by month, under a date filter that cuts months, the
+  other table hides its own small groups and a month's shown figure is still
+  shared by days. A total that would take part of a month from a whole one is
+  blank, and the line above the pivot says so: the two side by side could give
+  a small group away.
+
+Gridline also offers it, without turning it on, where a pivot uses a restricted
+column, or an average, median, percentile, smallest or largest value of fewer
+than five rows is about to be emailed.
+
+**What it does not protect against.** It hides figures of one pivot, not rows:
+
+- Double-clicking a cell shows the rows you are allowed to read, and says so
+  when the cell was hidden. Anyone with access to the table can read them.
+- Two different pivots, filters, searches or files of the same rows can be set
+  against each other: a total with one person filtered out, less the total with
+  them in, is theirs. Decide which views you share.
+- A schedule's earlier and later files can be compared the same way, when one
+  person joins or leaves between runs.
+- When every value in a group is the same, a shown average or median says what
+  each row holds, however many rows there are.
+- A figure can be estimated from the others even when it cannot be worked out.
+
+To keep people from reading a column at all, use your warehouse's access
+controls, or **Restrict column** for what leaves a sheet.
+
 ## Charts
 
 **Chart** makes a bar, horizontal bar, stacked bar, line, area, pie, donut, scatter, KPI or waterfall chart from
@@ -1757,46 +1812,80 @@ desktop app, after **File › Save**, it autosaves to that file.
   MAX, COUNT, COUNTA, COUNTUNIQUE, LARGE, SMALL and the standard deviations of one whole
   column (`=SUM(Targets!C:C)`), and XLOOKUP, VLOOKUP and INDEX with MATCH over its whole columns
   (`=XLOOKUP(A2, Targets!A:A, Targets!C:C)`). Snowflake works it out over
-  the whole table, in that worksheet's own filters and search, without opening
-  it; its columns are read by their letters as that worksheet shows them. The
-  result takes the format of the column it is of (currency, percentage), also
-  after a reload and before that worksheet is opened. The
-  cell shows *Loading…* while it is worked out, and, as on the table itself, a very
-  large table is read only once you agree to it (until then the cell shows
-  *Loading…*, and #BLOCKED! if you decline; typing a formula in again asks once
-  more).
+  every row of that worksheet's table, without opening it; its columns are read
+  by their letters as that worksheet shows them. The result takes the format of
+  the column it is of (currency, percentage), also after a reload and before
+  that worksheet is opened. The cell shows *Loading…* while it is worked out,
+  and, as on the table itself, a very large table is read only once you agree
+  to it (until then the cell shows *Loading…*, and #BLOCKED! if you decline;
+  typing a formula in again asks once more).
 - A formula can also read **single cells and short ranges of a table
   worksheet**: `='Worksheet 1'!B2`, `=SUM(Targets!C2:C20)` or
-  `=XLOOKUP(A2, Targets!A:A, Targets!C:C)`. The value is the one that worksheet
-  shows at that address, in its own sort, filters, search and shown columns,
-  with anything typed over the cell there, whether or not the worksheet is
-  open. Only the pages needed are read, and the cell shows *Loading…* meanwhile. It
-  A whole column of a worksheet whose rows all fit in what is loaded is read
-  the same way, typed values included; Snowflake's total of a longer one leaves
+  `=XLOOKUP(A2, Targets!A:A, Targets!C:C)`. The value is the one at that
+  address in that worksheet's sort and shown columns, with anything typed over
+  the cell there, whether or not the worksheet is open. Only the pages needed
+  are read, and the cell shows *Loading…* meanwhile.
+- **Filtering or searching a worksheet changes nothing that another sheet reads
+  from it**: as in any spreadsheet, a filter only hides rows. An address such as
+  `'Worksheet 1'!E5`, `INDEX('Worksheet 1'!E:E, 100)`, a lookup and a whole
+  column are read as if the sheet had no search, filter or unique rows. Its sort
+  is kept: after you sort that worksheet, an address means the row now at that
+  position in the new order, and a lookup returns the first match in that order.
+  With no sort, on a table without a row key, the row at an address can change,
+  and the cell's tooltip says so. To total only the rows you want, say which in
+  the formula (SUMIFS, COUNTIFS), or work it out on the filtered sheet itself. A
+  formula typed on the filtered worksheet still covers the rows it shows, and is
+  read from other sheets as it shows there.
+- **An address written while the other sheet is filtered is the row you see.**
+  A filtered view numbers its rows 1, 2, 3, so when you click or type
+  `'Worksheet 1'!C14` while Worksheet 1 is filtered, searched or showing unique
+  rows, the formula gives what row 14 shows then. It keeps that filter with it:
+  filtering differently, or clearing the filter, does not change its answer.
+  A small funnel marks the cell, its note says which filter it keeps, and **Use
+  every row** reads the address in the unfiltered sheet instead. This covers
+  cells, ranges (`B2:B9`) and a row number given to INDEX over whole columns;
+  whole columns, totals of them and lookups still cover every row. Copying or
+  filling the formula keeps the filter; typing other addresses in it takes the
+  filter the sheet has then.
+- **SUBTOTAL totals only what the sheets show**: `=SUBTOTAL(9,
+  'Worksheet 1'!E:E)` adds the rows that worksheet's search and filters keep,
+  where `SUM` of the same column adds every row. 9 sums, 1 averages, 2 counts
+  numbers, 3 counts what is filled, 4 is the largest, 5 the smallest, and 7, 8,
+  10 and 11 measure spread (101 to 111 are the same). It leaves out other
+  SUBTOTALs among the cells it reads. `ROW()` is the row a formula is in.
+- **SUMPRODUCT with conditions**, such as
+  `=SUMPRODUCT(('Worksheet 1'!C:C="West")*'Worksheet 1'!E:E)` or
+  `=SUMPRODUCT(--('Worksheet 1'!C:C="West"), 'Worksheet 1'!E:E)`, is worked out
+  as SUMIFS (or COUNTIFS with conditions only). It takes one column of numbers;
+  to multiply two columns across a table, add a calculated column and sum it.
+- **XLOOKUP returning several columns** (`…, 'Worksheet 1'!B:E)`), typed as the
+  whole formula on a blank sheet, fills the cells to the right with one XLOOKUP
+  each, so those cells must be empty. Change the value looked up in each, or
+  type the first again.
+- FILTER, SORT and UNIQUE would give a list of rows, which a cell does not
+  hold. Use the column filters, sorting from a column's heading, and **Unique
+  rows** in the Columns panel.
+- A whole column of a worksheet whose rows all fit in what is loaded is read
+  cell by cell, typed values included; Snowflake's total of a longer one leaves
   them out, and the cell's tooltip and the line beside the formula bar say so,
-  with the rows covered (*42 of 78 rows: filtered on Worksheet 2*) and how many
-  typed values were read. A cell
-  whose figure leaves rows out because the other worksheet is filtered or
-  searched has a small funnel in its corner, so a report shows it without
-  selecting each cell. Select such a cell and choose **Use every row** beside the
-  formula bar to total the whole table instead, whatever its filter: the formula
-  goes into **ALLROWS**, as in `=ALLROWS(SUM('Worksheet 1'!E:E))`, which you can
-  also type, and **Follow the filter** takes it out again. Inside ALLROWS every
-  whole column is every row of its table, by Snowflake's own values; a range or a
-  single cell is still what its sheet shows. As it is part of the formula, it
-  goes with a copy of the cell or the workbook. Sorting the other worksheet reads again only what depends
-  on the order: lookups, single cells and ranges of rows, not totals of whole
-  columns. It
-  follows the other worksheet: sort or filter it and the value changes. Sort
-  that worksheet if an address should keep its row: with no sort, on a table
-  without a row key, the row at an address can change, and the cell's tooltip
-  says so. SUM, AVERAGE, MIN, MAX and COUNT of a longer range are worked out in
-  Snowflake, and so are MEDIAN, QUARTILE and PERCENTILE of one column; other
-  functions read up to 5,000 rows. A row very far down a very
-  large table asks before it is read. A cell past the last row is empty.
-  A cell formula names columns by letter: `Targets![Sales]` is refused, with the
-  letter to write instead. Rename a worksheet and the formulas that read it
-  change with it.
+  with how many typed values were read.
+- On a filtered or searched sheet, a formula of **that sheet's own** whole
+  columns covers the rows left, and the line beside the formula bar says which
+  (*42 of 78 rows: filtered on this sheet*). Choose **Use every row** there to
+  total the whole table instead: the formula goes into **ALLROWS**, as in
+  `=ALLROWS(SUM(E:E))`, which you can also type, and **Follow the filter** takes
+  it out again. Inside ALLROWS every whole column is every row of its table, by
+  Snowflake's own values; a range or a single cell of this sheet is still what
+  it shows. As it is part of the formula, it goes with a copy of the cell or the
+  workbook.
+- Sorting the other worksheet reads again only what depends on the order:
+  lookups, single cells and ranges of rows, not totals of whole columns. SUM,
+  AVERAGE, MIN, MAX and COUNT of a longer range are worked out in Snowflake, and
+  so are MEDIAN, QUARTILE and PERCENTILE of one column; other functions read up
+  to 5,000 rows. A row very far down a very large table asks before it is read.
+  A cell past the last row is empty. A cell formula names columns by letter:
+  `Targets![Sales]` is refused, with the letter to write instead. Rename a
+  worksheet and the formulas that read it change with it.
 - A cell formula can also read a **pivot**'s cells, for a summary sheet built
   from it: `=Pivot!B2`, `=SUM(Pivot!B2:B7)`, `=COUNT(Pivot!B:B)`. The address
   is the one the name box shows on the pivot sheet: the pivot laid out from A1
@@ -2135,7 +2224,11 @@ desktop app, after **File › Save**, it autosaves to that file.
   paused it and why, and asks first; if you go on, the log names the paused
   schedule beside the new one. After the server restarts,
   or when you have not come for 35 days, they say *Waiting for* you *to open
-  Gridline*: open it once and they go on.
+  Gridline*: open it once and they go on. So that this does not happen
+  unnoticed, you are emailed a week before the 35 days are up, and when a run
+  waits, at the address in **Email me here if it has to wait** (your sign-in
+  name if that is an address). These messages hold no data. Each schedule says
+  until when it reads as you, and what you were last sent.
 - **Emailed schedules.** A schedule can email each file it writes: type the
   addresses in **Email to** (separated by commas or semicolons, at most 20;
   a space does not separate them, so `dm south@example.com` is named as one

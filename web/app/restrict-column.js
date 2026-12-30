@@ -10,6 +10,7 @@ import { keptPivots, liftStep, restrictionHooks, restrictStep } from "./restrict
 import { builtFromAcross, consequences } from "./schedule-restricted.js";
 import { emptied, backText as sentAgainText, holdLabel, partsWithout, putBack, sendingText, sentAcross, stillOutText } from "./schedule-left-out.js";
 import { noteSchedule } from "./change-log.js";
+import { askedAboutPuttingBack } from "./schedule-views.js";
 import { mayLift, noteRestricted } from "./hosted.js";
 import { formulasReading, formulasReadingText } from "./restricted-formulas.js";
 import { earlierFiles, noteLeftIn, openScheduledExports, restrictInSchedules, schedulesUsingColumns, takeOutOfSchedules, takenOut, tellRestrictions } from "./scheduled-exports.js";
@@ -204,7 +205,9 @@ async function sayStillWithout(restriction, said) {
 		label: "Put it back",
 		run: async () => {
 			// Read again: one changed since, or put back from its card, is left as it is.
-			const { back, left } = await putBack(await partsWithout(source, key), source, key, builtFromAcross, labelOf);
+			const lacking = await partsWithout(source, key);
+			if (!await askedAboutPuttingBack(lacking, [label])) return;
+			const { back, left } = await putBack(lacking, source, key, builtFromAcross, labelOf);
 			const done = sentAgainText(back, source, keys, nameOf);
 			if (back.length) noteSchedule(`Put back in the schedule${back.length === 1 ? "" : "s"}: ${done.replace(" again, from the next run.", "")}`, null, source);
 			actions.showToast([done, left.length ? `${and(left.map(partName))} could not be put back: it would send a column that is still restricted.` : "", back.length || left.length ? "" : "Nothing was left to put back."].filter(Boolean).join(" "));

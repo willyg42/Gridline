@@ -334,6 +334,17 @@ func (restricted sheetRestricted) sentences() []string {
 	if restricted.TakenOut != "" {
 		out = append(out, "Because of a restriction, it "+restricted.TakenOut+".")
 	}
+	if count := len(restricted.StillOut); count > 0 {
+		left := make([]string, count)
+		for index, name := range restricted.StillOut {
+			left[index] = mailLine(name)
+		}
+		was := "It was taken out when it was restricted, and has"
+		if count > 1 {
+			was = "They were taken out when they were restricted, and have"
+		}
+		out = append(out, fmt.Sprintf("Still left out: %s. %s not been put back.", andList(left), was))
+	}
 	if restricted.Unchecked > 0 {
 		out = append(out, "Not checked: "+columns(restricted.Unchecked)+", saved without a name.")
 	}
@@ -894,6 +905,9 @@ func headlineValue(item model.ExportHeadline) string {
 		largest := item.Largest
 		item.Largest = ""
 		return "largest " + mailLine(largest) + ", " + headlineValue(item)
+	}
+	if item.Hidden != "" {
+		return item.Hidden
 	}
 	value, column := item.Value, item.Column
 	if text, ok := codeNumber(value, column.Format); ok {

@@ -39,6 +39,7 @@ func (app application) withDateCover(ctx context.Context, provider any, pivot, c
 			continue
 		}
 		cover.Spread = sharesMonths(pivot, compare)
+		cover.Hides = compare.HideSmall != nil
 		if !cover.Spread && !app.byMonth(ctx, provider, compare, cover) {
 			continue
 		}
@@ -163,7 +164,12 @@ func (app application) shareCoveredMonths(ctx context.Context, provider any, cel
 		return nil
 	}
 	parts := cells
-	if at < 0 {
+	switch {
+	case at < 0 && cover.Hides:
+		// The cut part of a month beside its whole ones could be a small
+		// group, or give one away: what would need it is blank.
+		parts = nil
+	case at < 0:
 		var err error
 		if parts, err = app.readCutMonths(ctx, provider, spec, rows, columns, month); err != nil {
 			return err
@@ -252,7 +258,7 @@ func shareMonths(cells, parts *comparedCells, spec model.PivotSpec, at int) {
 			}
 			for index := 0; index < width && index < len(values); index++ {
 				number, ok := numericValue(values[index])
-				if ok {
+				if ok || model.IsHidden(values[index]) {
 					seen[month] = true
 				}
 				switch {

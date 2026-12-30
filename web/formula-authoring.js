@@ -73,7 +73,8 @@
 		["REGEXREPLACE", "REGEXREPLACE(text, pattern, replacement)", "Replaces every piece of text the pattern matches. In the replacement, $1 to $9 stand for the pattern's groups.", "=REGEXREPLACE([Account], \"[^0-9]+\", \"\")", ["cell", "calculated"]],
 		["TEXT", "TEXT(value, format)", "Writes a value as text in one format: 0, 00 (05), 0.00, #,##0, #,##0.00 (with $ before or % after), commas at the end for thousands, millions or billions ($#,##0.0,, writes $1.2 for 1,234,567), then K, M, B or a text in doubled quotes, or a date made of d, dd, ddd, dddd, m, mm, mmm, mmmm, yy and yyyy, such as mmm d, yyyy or yyyy-mm-dd.", "=TEXT([Amount], \"#,##0.00\")", ["cell", "calculated"]],
 		["LOOKUP", "LOOKUP(value, \"DATABASE.SCHEMA.TABLE\", \"key column\", \"return column\", [value2, \"key column 2\"], ...)", "Returns a column of another table for the row whose key equals the value (an exact match). A table keyed by several columns (location, item and week) takes a value and key column for each, up to four. The key, all its columns together, must be unique in that table; it is checked in the warehouse. Calculated columns only.", "=LOOKUP([Region], \"FINANCE.REF.REGIONS\", \"REGION_CODE\", \"MANAGER\")", ["calculated"]],
-		["SUMPRODUCT", "SUMPRODUCT(range1, [range2], …)", "Multiplies the ranges cell by cell and adds the products.", "=SUMPRODUCT(D2:D10, E2:E10)", ["cell"]],
+		["SUMPRODUCT", "SUMPRODUCT(range1, [range2], …)", "Multiplies the ranges cell by cell and adds the products. With conditions, as (C:C=\"West\")*E:E, it is worked out as SUMIFS.", "=SUMPRODUCT(D2:D10, E2:E10)", ["cell"]],
+		["ROW", "ROW([reference])", "Returns the row number of a reference, or of the formula's own cell.", "=ROW()", ["cell"]],
 		["MEDIAN", "MEDIAN(number, …)", "Returns the middle number, or the average of the two middle numbers.", "=MEDIAN(D2:D10)", ["cell"]],
 		["RANK", "RANK(number, range, [order])", "Returns a number's rank in a range: 1 for the largest, or for the smallest when order is 1. Ties share a rank. RANK.EQ is the same.", "=RANK(D2, D$2:D$13)", ["cell"]],
 		["COUNTA", "COUNTA(value, …)", "Counts the cells that are not blank, text and dates as well as numbers.", "=COUNTA(C2:C10)", ["cell"]],
@@ -97,6 +98,7 @@
 		["TODAY", "TODAY()", "Returns today's date.", "=DAYS(TODAY(), [Invoice Date])", ["cell", "calculated"]],
 		["NETWORKDAYS", "NETWORKDAYS(start_date, end_date, [holidays])", "Counts the weekdays (Monday to Friday) from the start date to the end date, both included, less any holidays.", "=NETWORKDAYS([Invoice Date], [Paid Date])", ["cell", "calculated"]],
 		["SUBSTITUTE", "SUBSTITUTE(text, old, new)", "Replaces every occurrence of one piece of text with another.", "=SUBSTITUTE([Account], \"-\", \"\")", ["cell", "calculated"]],
+		["SUBTOTAL", "SUBTOTAL(function_number, range, …)", "Totals only the rows their sheet shows, leaving out those a search or filter hides: 9 sums, 1 averages, 2 counts numbers, 3 counts what is filled, 4 is the largest, 5 the smallest, 7, 8, 10 and 11 measure spread.", "=SUBTOTAL(9, E2:E40)", ["cell"]],
 		// Whole-column functions in a calculated column read a column of the whole
 		// table, as a formula in a spreadsheet's table reads a column by name.
 		["RANK", "RANK(column, [column], [order])", "Ranks each row's value among the whole column: 1 for the largest, or the smallest when order is 1. Ties share a rank; a blank stays blank. RANK.EQ is the same. Wrap in WITHIN to rank within a group.", "=RANK([Pay])", ["calculated"]],
@@ -113,6 +115,13 @@
 		["COUNT", "COUNT(column)", "How many rows of the whole table have a value in the column.", "=COUNT([Pay])", ["calculated"]],
 		["WITHIN", "WITHIN(formula, column1, [column2], …)", "Works out the formula's whole-column functions within each group of up to four columns instead of the whole table: a rank within a department, or a share of its total.", "=[Pay] / WITHIN(SUM([Pay]), [Department])", ["calculated"]],
 	].map(([name, signature, description, example, modes]) => ({ kind: "function", name, label: name, signature, description, example, modes }));
+
+	// What to use instead of the functions that would give a list of rows.
+	const listFunctions = {
+		FILTER: "Filter the table's sheet with its column filters; other sheets total it with SUMIFS, COUNTIFS and XLOOKUP.",
+		SORT: "Sort the sheet from a column's heading.",
+		SORTBY: "Sort the sheet from a column's heading.",
+	};
 
 	function formulaFunctions(mode) {
 		return functions.filter((item) => item.modes.includes(mode));
@@ -300,6 +309,8 @@
 				if (/\bCOUNTA\s*\(\s*$/i.test(unquoted.slice(0, match.index))) continue;
 				return { state: "error", position: match.index, message: `UNIQUE at character ${match.index + 1} works only inside COUNTA here, as COUNTA(UNIQUE(C:C)) or COUNTUNIQUE(C:C). To list a column's different values, use Unique rows.` };
 			}
+			// Lists of rows do not spill into cells: the grid's own tools make them.
+			if (mode === "cell" && Object.hasOwn(listFunctions, name)) return { state: "error", position: match.index, message: `${name} at character ${match.index + 1} gives a list of rows, which a cell does not hold. ${listFunctions[name]}` };
 			if (!allowed.has(name)) {
 				const suggestion = nearestName(name, [...allowed]);
 				return { state: "error", position: match.index, suggestion, message: `Unsupported function ${name} at character ${match.index + 1}.${didYouMean(suggestion)}` };

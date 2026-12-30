@@ -130,6 +130,8 @@
 			...(Number.isInteger(source.fiscalStart) && source.fiscalStart > 1 && source.fiscalStart <= 12 ? { fiscalStart: source.fiscalStart } : {}),
 			...(source.wholePeriods === true ? { wholePeriods: true } : {}),
 			...(source.wholePeriods === true && Number.isInteger(source.latestPeriods) && source.latestPeriods >= 1 && source.latestPeriods <= 120 ? { latestPeriods: source.latestPeriods } : {}),
+			// Groups of fewer rows than this are hidden.
+			...(Number.isInteger(source.hideBelow) && source.hideBelow >= 2 && source.hideBelow <= 1000 ? { hideBelow: source.hideBelow } : {}),
 			...([1000, 2000, 5000, 10_000, 25_000, 100_000].includes(source.leafLimit) ? { leafLimit: source.leafLimit } : {}),
 			...(source.labelSort === "asc" || source.labelSort === "desc" ? { labelSort: source.labelSort } : {}),
 			...(columnSort ? { columnSort } : {}),
@@ -552,7 +554,10 @@
 		return Object.fromEntries(Object.entries(formulas).map(([key, formula]) => [key, formula?.ranges && Object.keys(formula.ranges).length ? { ...formula, ranges: {} } : formula]));
 	}
 
-	function serializeWorkbook(workbook) {
+	// `shared` hands on the cells' own stores, not copies, for a caller that
+	// writes them out at once: copying a large pasted sheet takes a while.
+	function serializeWorkbook(workbook, { shared = false } = {}) {
+		const cells = (store) => (shared && store ? store : { ...(store || {}) });
 		return {
 			version: WORKBOOK_VERSION,
 			activeWorksheetId: workbook.activeWorksheetId,
@@ -575,9 +580,9 @@
 						columnLayout: normalizeColumnLayout(object.columnLayout),
 						view: normalizeView(object.view),
 						formulas: keptFormulas(object),
-						values: { ...(object.values || {}) },
-						formats: { ...(object.formats || {}) },
-						notes: { ...(object.notes || {}) },
+						values: cells(object.values),
+						formats: cells(object.formats),
+						notes: cells(object.notes),
 						conditionalFormats: (object.conditionalFormats || []).map((rule) => ({ ...rule })),
 						validations: (object.validations || []).map((rule) => structuredClone(rule)),
 						calculatedColumns: (object.calculatedColumns || []).map((column) => ({ ...column })),

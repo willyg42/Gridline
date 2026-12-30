@@ -3,9 +3,13 @@
 // =AVERAGE(G2:G40) over a percent column as a percentage. The result takes the
 // type of the first column the formula refers to, unless the formula counts or
 // measures (COUNT, LEN and the like), whose answer is a plain number.
+import { closingAt } from "./every-row-model.js";
 import { indexToLetters } from "./formula-columns.js";
 
 const counting = /^=\s*(?:ALLROWS\s*\(\s*)?(COUNT|COUNTA|COUNTUNIQUE|COUNTBLANK|COUNTIF|COUNTIFS|ROWS|COLUMNS|LEN|ROW|COLUMN|RANK|RANK\.EQ|PERCENTRANK|PERCENTRANK\.INC|MATCH|DAYS|NETWORKDAYS|YEAR|MONTH|DAY|WEEKDAY|WEEKNUM|ISOWEEKNUM)\s*\(/i;
+// SUBTOTAL counts too when its function number says so.
+const countingSubtotal = /^=\s*SUBTOTAL\s*\(\s*(?:10)?[23]\s*,/i;
+const counts = (source) => counting.test(source) || countingSubtotal.test(source);
 const inheritable = new Set(["currency", "percent"]);
 
 const columnIndex = (letters) => [...letters.toUpperCase()].reduce((total, letter) => total * 26 + letter.charCodeAt(0) - 64, 0) - 1;
@@ -25,7 +29,7 @@ export function firstReferencedColumn(expression) {
 // starts with B2; null when it starts with a range, a whole column or none.
 export function firstReferencedCell(expression) {
 	const source = String(expression || "");
-	if (!source.startsWith("=") || counting.test(source)) return null;
+	if (!source.startsWith("=") || counts(source)) return null;
 	const plain = source.replace(/"[^"]*"/g, (text) => " ".repeat(text.length)).replace(/(?:'[^']*'|[A-Za-z_][\w.]*)!\$?[A-Za-z]{1,3}\$?\d*(?::\$?[A-Za-z]{1,3}\$?\d*)?/g, (text) => " ".repeat(text.length));
 	const match = /(?<![A-Za-z0-9_.$])\$?([A-Za-z]{1,3})\$?(\d+)(?![A-Za-z0-9_(:])/.exec(plain);
 	if (!match || match.index !== /(?<![A-Za-z0-9_.$])\$?[A-Za-z]{1,3}(?:\$?\d+|:)/.exec(plain)?.index) return null;
@@ -37,7 +41,7 @@ export function firstReferencedCell(expression) {
 // starts with A1; null otherwise. A total of cells reads as they do.
 export function firstReferencedRangeStart(expression) {
 	const source = String(expression || "");
-	if (!source.startsWith("=") || counting.test(source)) return null;
+	if (!source.startsWith("=") || counts(source)) return null;
 	const plain = source.replace(/"[^"]*"/g, (text) => " ".repeat(text.length)).replace(/(?:'[^']*'|[A-Za-z_][\w.]*)!\$?[A-Za-z]{1,3}\$?\d*(?::\$?[A-Za-z]{1,3}\$?\d*)?/g, (text) => " ".repeat(text.length));
 	const match = /(?<![A-Za-z0-9_.$])\$?([A-Za-z]{1,3})\$?(\d+):\$?[A-Za-z]{1,3}\$?\d+(?![A-Za-z0-9_(])/.exec(plain);
 	if (!match || match.index !== /(?<![A-Za-z0-9_.$])\$?[A-Za-z]{1,3}(?:\$?\d+|:)/.exec(plain)?.index) return null;
@@ -56,7 +60,7 @@ const sheetCell = new RegExp(String.raw`(?<![A-Za-z0-9_.$'])${sheetName}!\$?([A-
 // read it.
 export function inheritedPivotFormat(expression, pivotDataFor, { formatAt, valueFormat }) {
 	const source = String(expression || "");
-	if (!source.startsWith("=") || counting.test(source)) return null;
+	if (!source.startsWith("=") || counts(source)) return null;
 	const sheetOf = (match, offset) => (match[offset] !== undefined ? match[offset].replaceAll("''", "'") : match[offset + 1]);
 	const lookup = getPivotDataStart.exec(source);
 	if (lookup) {
@@ -80,7 +84,7 @@ const sheetColumnReference = new RegExp(String.raw`(?<![A-Za-z0-9_.$'])${sheetNa
 // "". `columnsFor(sheet)` gives that sheet's columns, A first, or null.
 export function inheritedSheetColumnFormat(expression, columnsFor) {
 	const source = String(expression || "");
-	if (!source.startsWith("=") || counting.test(source)) return "";
+	if (!source.startsWith("=") || counts(source)) return "";
 	const unquoted = source.replace(/"[^"]*"/g, (text) => " ".repeat(text.length));
 	const match = sheetColumnReference.exec(unquoted);
 	if (!match) return "";
@@ -89,15 +93,41 @@ export function inheritedSheetColumnFormat(expression, columnsFor) {
 	return inheritable.has(type) ? type : "";
 }
 
+// oneColumnEach is a formula that is one XLOOKUP returning several columns, as
+// one formula a column, left to right: a cell holds one value, so they fill the
+// cells beside it. Otherwise null.
+export function oneColumnEach(expression) {
+	const source = String(expression || "").trim();
+	const start = /^=\s*XLOOKUP\s*\(/i.exec(source);
+	if (!start || closingAt(source, start[0].length - 1) !== source.length - 1) return null;
+	const parts = callArguments(source, start[0].length);
+	const returned = /^((?:'(?:[^']|'')+'|[A-Za-z_][\w.]*)!)?(\$?)([A-Za-z]{1,3})(\$?\d*):(\$?)([A-Za-z]{1,3})(\$?\d*)$/.exec(parts[2] || "");
+	if (!returned) return null;
+	const [, sheet = "", fix, from, top, , to, bottom] = returned;
+	const [first, last] = [columnIndex(from), columnIndex(to)];
+	if (last <= first || last - first >= maximumColumnsFilled) return null;
+	return Array.from({ length: last - first + 1 }, (_, at) => {
+		const letters = indexToLetters(first + at);
+		return `=XLOOKUP(${parts.map((part, index) => (index === 2 ? `${sheet}${fix}${letters}${top}:${fix}${letters}${bottom}` : part)).join(", ")})`;
+	});
+}
+
+const maximumColumnsFilled = 26;
+
 // answeredFrom is the part of a formula its format comes from: for a lookup,
 // the cells it answers with, not the ones it searches, as
 // =XLOOKUP(A2, 'Worksheet 1'!C:C, 'Worksheet 1'!E:E) is a cell of E; any other
-// formula as it is. A lookup whose result cannot be told is "".
+// formula as it is, less a SUMPRODUCT's conditions. A lookup whose result
+// cannot be told is "".
 const lookupStart = /^=\s*(?:(?:IFERROR|IFNA)\s*\(\s*)?(XLOOKUP|VLOOKUP)\s*\(/i;
 const lookupTable = /^((?:'(?:[^']|'')+'|[A-Za-z_][\w.]*)!)?\$?([A-Za-z]{1,3})(\$?\d*):\$?([A-Za-z]{1,3})(\$?\d*)$/;
 
+// A condition of SUMPRODUCT, such as (C:C="West"), is not what it adds up.
+const conditionPart = /\(\s*(?:(?:'(?:[^']|'')+'|[A-Za-z_][\w.]*)!)?\$?[A-Za-z]{1,3}\$?\d*:\$?[A-Za-z]{1,3}\$?\d*\s*(?:<>|<=|>=|=|<|>)(?:"(?:[^"]|"")*"|[^()"])*\)/g;
+
 export function answeredFrom(expression) {
 	const source = String(expression || "");
+	if (/^=\s*SUMPRODUCT\s*\(/i.test(source)) return source.replace(conditionPart, "1");
 	const lookup = lookupStart.exec(source);
 	if (!lookup) return source;
 	const parts = callArguments(source, lookup[0].length);
@@ -134,7 +164,7 @@ function callArguments(source, start) {
 // refers to ("currency" or "percent"), or "" to show the number as it is.
 export function inheritedNumberFormat(expression, columns) {
 	const source = String(expression || "");
-	if (!source.startsWith("=") || counting.test(source)) return "";
+	if (!source.startsWith("=") || counts(source)) return "";
 	const type = columns?.[firstReferencedColumn(source)]?.type;
 	return inheritable.has(type) ? type : "";
 }

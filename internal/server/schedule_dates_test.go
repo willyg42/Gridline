@@ -211,7 +211,7 @@ func TestARetimedScheduleWaitsForItsNewTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	now = now.Add(6 * time.Hour)
-	if schedule, err = store.retime(schedule.ID, exportSchedule{Name: "Pack", Every: "day", At: "09:00"}); err != nil {
+	if schedule, err = store.retime(schedule.ID, exportSchedule{Name: "Pack", Every: "day", At: "09:00"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, due := dueSince(schedule, now); due {
@@ -222,7 +222,7 @@ func TestARetimedScheduleWaitsForItsNewTime(t *testing.T) {
 	}
 	// A new name alone keeps a run that is due.
 	now = time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
-	if schedule, err = store.retime(schedule.ID, exportSchedule{Name: "Daily pack", Every: "day", At: "09:00"}); err != nil {
+	if schedule, err = store.retime(schedule.ID, exportSchedule{Name: "Daily pack", Every: "day", At: "09:00"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, due := dueSince(schedule, now); !due || schedule.Name != "Daily pack" {

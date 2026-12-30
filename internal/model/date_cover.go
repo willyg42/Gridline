@@ -26,6 +26,9 @@ type DateCover struct {
 	Mixed bool
 	// Spread says the pivot is by week or day, which shares every month out.
 	Spread bool
+	// Hides says the compared table hides its small groups: no figure is then
+	// worked out from a cut month and whole ones together.
+	Hides  bool
 	groups []coverGroup
 }
 
@@ -408,6 +411,9 @@ func (cover *DateCover) Text(table string, months []string, blanks, tooMany bool
 		first, _ := time.Parse(dayText, month+"-01")
 		parts = append(parts, first.Format("Jan 2006")+" ("+strconv.Itoa(covered)+" of "+strconv.Itoa(days)+" days)")
 	}
+	if tooMany && cover.Hides {
+		return "The date filter covers some months in part, and " + table + " hides its small groups, so its values are blank where they fall: a part of a month beside a whole one could give a small group away"
+	}
 	if tooMany {
 		return "The date filter covers some months in part, and " + table + " has too many values to share them by days, so its values are blank where they fall"
 	}
@@ -428,6 +434,9 @@ func (cover *DateCover) Text(table string, months []string, blanks, tooMany bool
 	text += ", so " + whose + " values from " + table + " are shared by days"
 	if blanks {
 		text += "; a value that does not add up over days (an average, a distinct count) is blank there"
+	}
+	if cover.Hides {
+		text += "; a total that would take part of a month from a whole one is blank, as it could give a small group away"
 	}
 	return text
 }

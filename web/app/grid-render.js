@@ -28,7 +28,7 @@ import { showCutColumn } from "./cut-column.js";
 import { fitFigures, forgetFigures, isFigure, noteFigure, refitCutColumn } from "./number-fit.js";
 import { openFilterPanel } from "./filters-panel.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
-import { formatForCell, formulaForCell, getCellValue, errorReason, isEstimate, sheetCellNotes, storedNoteForCell, typedTotalNote, valueForCell, coveredElsewhere, coveredNote, holdingRows, restrictedUseNote } from "./cell-values.js";
+import { formatForCell, formulaForCell, getCellValue, errorReason, isEstimate, sheetCellNotes, storedNoteForCell, typedTotalNote, valueForCell, coveredNote, holdingRows, restrictedUseNote, heldNote } from "./cell-values.js";
 import { noteMeta, noteOverdue, noteStatus, noteText } from "./cell-notes-model.js";
 import { invalidMark } from "./validation.js";
 import { traceClasses } from "./trace.js";
@@ -547,12 +547,13 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		}
 		// A median Snowflake estimated says so, as column statistics does.
 		if (formula && typeof value === "number" && isEstimate(formula)) cell.prepend("≈ ");
-		// One of another worksheet's rows, narrowed there, has a funnel: nothing
-		// else on this sheet says it is not of the whole table.
-		if (formula && !String(value ?? "").startsWith("#") && coveredElsewhere(formula)) cell.append(partMark(formula));
+		// One that counts another worksheet's rows as they were filtered has a
+		// funnel: its addresses may not be of the rows that sheet shows now.
+		if (formula?.shownThen && !String(value ?? "").startsWith("#")) cell.append(partMark(formula));
 		// In a general column a number lines up on the right, as a typed text stays on the left.
 		if (column.type === "general" && typeof value === "number") cell.classList.add("general-number");
 		if (isFigure(value, cell.textContent, column.type, cellFormat)) noteFigure(columnIndex, cell);
+		else if (formula && typeof value === "string" && value && !value.startsWith("#") && isBlankSheetSource(activeConnectedTable()?.source)) noteFigure(columnIndex, cell, { mayCut: true });
 	}
 	// A NULL in Snowflake reads "null", so it is never mistaken for an empty text.
 	if (showsNullMarker(value, { formula: Boolean(formula), overlay: overlay.found, calculated: Boolean(column.calculated), showingFormula: state.showFormulas && Boolean(formula) })) {
@@ -656,7 +657,7 @@ function partMark(formula) {
 	const mark = document.createElement("span");
 	mark.className = "covers-part";
 	mark.setAttribute("role", "img");
-	mark.setAttribute("aria-label", coveredNote(formula));
+	mark.setAttribute("aria-label", heldNote(formula));
 	mark.innerHTML = funnelIcon;
 	return mark;
 }

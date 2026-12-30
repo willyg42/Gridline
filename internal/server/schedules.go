@@ -112,6 +112,17 @@ type exportSchedule struct {
 	// not being open; Checked is when that was last looked at.
 	Waiting string    `json:"waiting,omitempty"`
 	Checked time.Time `json:"checked,omitzero"`
+	// NoticeTo is where a hosted deployment tells the owner that it waits, or
+	// will; Notice says what it last told them and NoticeAt when. Seen is when
+	// the owner last came and Warned when they were told they had not.
+	NoticeTo string    `json:"noticeTo,omitempty"`
+	Notice   string    `json:"notice,omitempty"`
+	NoticeAt time.Time `json:"noticeAt,omitzero"`
+	Seen     time.Time `json:"seen,omitzero"`
+	Warned   time.Time `json:"warned,omitzero"`
+	// AccessUntil is when a hosted deployment stops reading as the owner if
+	// they do not come again. It is worked out when listed; it is not stored.
+	AccessUntil time.Time `json:"accessUntil,omitzero"`
 	// Next is worked out when the schedule is listed; it is not stored.
 	Next time.Time `json:"next,omitzero"`
 	// Restricted says, for each part that uses a restricted column, which and
@@ -570,7 +581,7 @@ func (store *scheduleStore) replaceRequest(id string, change scheduleChange) (ex
 
 // retime changes a schedule's name and when it runs; what it exports, whom it
 // emails and its runs stay.
-func (store *scheduleStore) retime(id string, wanted exportSchedule) (exportSchedule, error) {
+func (store *scheduleStore) retime(id string, wanted exportSchedule, noticeTo *string) (exportSchedule, error) {
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	index := slices.IndexFunc(store.schedules, func(schedule exportSchedule) bool { return schedule.ID == id })
@@ -580,6 +591,9 @@ func (store *scheduleStore) retime(id string, wanted exportSchedule) (exportSche
 	schedule := &store.schedules[index]
 	before := *schedule
 	schedule.Name, schedule.AutoName = wanted.Name, schedule.AutoName && wanted.AutoName
+	if noticeTo != nil {
+		schedule.NoticeTo = *noticeTo
+	}
 	if schedule.Every != wanted.Every || schedule.Weekday != wanted.Weekday || schedule.MonthDay != wanted.MonthDay || schedule.At != wanted.At {
 		schedule.Every, schedule.Weekday, schedule.MonthDay, schedule.At = wanted.Every, wanted.Weekday, wanted.MonthDay, wanted.At
 		// A run that was waiting was due at the old time.
@@ -1041,6 +1055,7 @@ func (app application) writeScheduledExport(schedule exportSchedule, started tim
 		look.colourKept(laid)
 	}
 	restricted := []sheetRestricted{sheetRestrictedOf(ticket, "")}
+	restricted[0].StillOut = stillOut(schedule.LeftOut, ticket)
 	partly, cut := partlyLoaded(ticket, started)
 	if truncated {
 		// The rows written, not the configured limit: a provider may stop
@@ -1154,6 +1169,9 @@ func (app application) writeScheduledPack(schedule exportSchedule, started time.
 		columns = appendNew(columns, sentColumns(ticket))
 		sheets = append(sheets, scheduleRunSheet{Name: names[index], Columns: sentColumns(ticket), FilteredBy: filterColumns(ticket), Kept: rowsKeptText(ticket, stream)})
 		restricted = append(restricted, sheetRestrictedOf(ticket, names[index]))
+		if parts := scheduleParts(schedule); index < len(parts) {
+			restricted[index].StillOut = stillOut(parts[index].leftOut, ticket)
+		}
 		late, narrowed := partlyLoaded(ticket, started)
 		partly, cut = appendNew(partly, late), appendNew(cut, narrowed)
 		headlines = append(headlines, sheetHeadline{sheet: names[index], laid: laid, filtered: narrowedLines(ticket, notes, stream), rows: rows, source: sourcesText(request), look: look})
@@ -1209,6 +1227,8 @@ type scheduleRequest struct {
 	Intro        string   `json:"intro"`
 	// Zone is the browser's time zone, such as "America/Chicago".
 	Zone string `json:"zone"`
+	// NoticeTo is where to tell the owner of a hosted schedule that it waits.
+	NoticeTo string `json:"noticeTo"`
 	// AutoName says the name is the one suggested.
 	AutoName bool `json:"autoName"`
 	// SeenPaused are the schedules a reviewer paused, by ID, that the person
@@ -1273,6 +1293,18 @@ func (app application) handleListSchedules(w http.ResponseWriter, r *http.Reques
 	list := scheduleList{Schedules: app.schedules.list(), Ended: app.schedules.endedRuns(), Folder: app.schedules.folder}
 	if app.hosted != nil {
 		list.Hosted, list.Owner = true, principalFrom(r.Context()).ID
+		now := app.hosted.now()
+		for index := range list.Schedules {
+			schedule := &list.Schedules[index]
+			if schedule.runs() {
+				// This request is a visit.
+				schedule.AccessUntil = now.Add(accessKeptFor)
+			}
+			schedule.NoticeTo = noticeAddress(*schedule, list.Owner)
+			if now.Sub(schedule.NoticeAt) > accessKeptFor {
+				schedule.Notice, schedule.NoticeAt = "", time.Time{}
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, list)
 }
@@ -1315,6 +1347,12 @@ func (app application) handleCreateSchedule(w http.ResponseWriter, r *http.Reque
 	if schedule.Zone, err = app.scheduleZone(request.Zone); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
+	}
+	if app.hosted != nil {
+		if schedule.NoticeTo, err = app.cleanNoticeAddress(request.NoticeTo); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
 	}
 	if len(recipients) > 0 && app.mail == nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "email runs only when Gridline runs on your computer"})
@@ -1466,6 +1504,8 @@ func (app application) handleRetimeSchedule(w http.ResponseWriter, r *http.Reque
 		MonthDay int    `json:"monthDay"`
 		At       string `json:"at"`
 		AutoName bool   `json:"autoName"`
+		// NoticeTo, left out, stays as it is.
+		NoticeTo *string `json:"noticeTo"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, mailRequestMaxBytes)).Decode(&request); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "give the schedule's name, day and time"})
@@ -1476,7 +1516,17 @@ func (app application) handleRetimeSchedule(w http.ResponseWriter, r *http.Reque
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	saved, err := app.schedules.retime(r.PathValue("id"), wanted)
+	if app.hosted == nil {
+		request.NoticeTo = nil
+	} else if request.NoticeTo != nil {
+		to, err := app.cleanNoticeAddress(*request.NoticeTo)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		request.NoticeTo = &to
+	}
+	saved, err := app.schedules.retime(r.PathValue("id"), wanted, request.NoticeTo)
 	app.writeScheduleChange(w, saved, err)
 }
 

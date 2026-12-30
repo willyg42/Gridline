@@ -316,6 +316,13 @@ function formatISODate(year, month, day) {
 		};
 	}
 
+	// criterionFor is a comparison with a value as COUNTIF takes it, where * and
+	// ? are wildcards unless ~ escapes them.
+	function criterionFor(operator, value) {
+		if (value === "" || value === null) return operator === "=" ? "" : operator === "<>" ? "<>" : `${operator}`;
+		return `${operator}${typeof value === "string" ? value.replace(/[*?~]/g, "~$&") : value}`;
+	}
+
 	// listOf is an argument's values as one list: a range's own list, not a copy.
 	const flat = new WeakSet();
 	function listOf(value) {
@@ -371,6 +378,10 @@ function formatISODate(year, month, day) {
 		if (!found.length) return -1;
 		return last ? Math.max(...found) : Math.min(...found);
 	}
+
+	// SUBTOTAL's function numbers; 101 to 111 are the same here, where the only
+	// rows hidden are the ones a filter or search leaves out.
+	const subtotalFunctions = { 1: "AVERAGE", 2: "COUNT", 3: "COUNTA", 4: "MAX", 5: "MIN", 7: "STDEV.S", 8: "STDEV.P", 9: "SUM", 10: "VAR.S", 11: "VAR.P" };
 
 	const conditionalFunctions = ["COUNTIF", "SUMIF", "AVERAGEIF", "COUNTIFS", "SUMIFS", "AVERAGEIFS", "MAXIFS", "MINIFS"];
 
@@ -586,6 +597,8 @@ function formatISODate(year, month, day) {
 		throw new Error("#VALUE!");
 	}
 
+	const severalColumns = (resolvers) => refuse(resolvers, "asks XLOOKUP to return several columns, and a cell holds one value.", "Typed as the whole formula on a blank sheet it fills the cells to its right, one column each; inside another formula return one column.");
+
 	// lookupFunction is XLOOKUP, VLOOKUP and MATCH. Ranges arrive as loaded
 	// values with their width, or as whole columns ({ wholeColumns }), which
 	// the resolver looks up across the table: exact matches only, as MATCH's
@@ -603,7 +616,8 @@ function formatISODate(year, month, day) {
 			if (isWhole(within) || isWhole(returned)) {
 				if (direction !== 1) refuse(resolvers, "searches whole columns from the last row up; across a whole table XLOOKUP finds the first match only.", "Sort the table the other way round, or use a range of rows.");
 				if (!isWhole(within) || !isWhole(returned)) throw new Error("#VALUE!");
-				if (within.wholeColumns.start !== within.wholeColumns.end || returned.wholeColumns.start !== returned.wholeColumns.end) throw new Error("#VALUE!");
+				if (returned.wholeColumns.start !== returned.wholeColumns.end) severalColumns(resolvers);
+				if (within.wholeColumns.start !== within.wholeColumns.end) throw new Error("#VALUE!");
 				// Both columns are of one table: a row found in one has no place in another.
 				if (within.sheet !== returned.sheet) throw new Error("#VALUE!");
 				const answer = wholeLookup(resolvers, within.wholeColumns.start, value, returned.wholeColumns.start, within.sheet);
@@ -611,6 +625,7 @@ function formatISODate(year, month, day) {
 			}
 			const cells = listOf(within);
 			const values = listOf(returned);
+			if ((returned.width ?? 1) > 1 && returned.width !== values.length && values.length === cells.length * returned.width) severalColumns(resolvers);
 			if (values.length !== cells.length || (within.width ?? 1) !== 1 && within.width !== cells.length) throw new Error("#VALUE!");
 			const index = firstEqual(cells, value, { last: direction === -1 });
 			return index < 0 ? missing() : values[index];
@@ -1399,6 +1414,16 @@ function formatISODate(year, month, day) {
 				if (name === "LET") return parseLet();
 				consume("punctuation", "(");
 				if (name === "GETPIVOTDATA") return parsePivotData();
+				if (name === "ROW") return parseRow();
+				if (name === "SUBTOTAL") {
+					const code = Math.trunc(toNumber(parseExpression()));
+					const measure = subtotalFunctions[code > 100 ? code - 100 : code];
+					if (!measure) refuse(resolvers, "gives SUBTOTAL a function number it does not take.", "Use 9 to sum, 1 average, 2 count numbers, 3 count what is filled, 4 largest, 5 smallest, 7, 8, 10 or 11 for spread (101 to 111 are the same).");
+					consume("punctuation", ",");
+					const read = () => parseArguments(measure, startedAt);
+					return resolvers.subtotal ? resolvers.subtotal(read) : read();
+				}
+				if (name === "SUMPRODUCT" && comparesColumns()) return parseSumProduct();
 				if (name === "ALLROWS") {
 					// Whole columns read inside it are every row, whatever the filters.
 					const outside = resolvers;
@@ -1432,6 +1457,11 @@ function formatISODate(year, month, day) {
 					position += 2;
 					name = "COUNTUNIQUE";
 				}
+				return parseArguments(name, startedAt, unique);
+			};
+			// parseArguments reads a function's arguments, past its "(", and works
+			// the function out.
+			const parseArguments = (name, startedAt, unique = false) => {
 				const args = [];
 				if (name === "INDEX") splitAt = position;
 				if (!at(")")) {
@@ -1469,6 +1499,9 @@ function formatISODate(year, month, day) {
 							const placed = placeFunctions.includes(name) && (wholeLetters ? resolvers.sheetColumns : resolvers.sheetRows);
 							let values = placed ? { at: (want) => placed(token.sheet, token.start, token.end, want), cells: () => read(token.sheet, token.start, token.end) } : read(token.sheet, token.start, token.end);
 							if (looked && isWhole(values)) values = { ...values, sheetName: token.sheet };
+							// A row number given to INDEX is an address: in a formula that keeps
+							// that sheet's filter it is read as one, however few rows there are.
+							else if (name === "INDEX" && !args.length && wholeLetters && resolvers.shownThen?.(token.sheet) && at(",") && tokens[position + 1]?.type === "number") values = { wholeColumns: { start: token.start, end: token.end }, sheetName: token.sheet };
 							// Whole columns (Quotas!A:B) name no rows; their width comes from the letters.
 							const columnOf = (reference) => (/\d/.test(reference) ? parseCellReference(reference).column : parseCellReference(`${reference}1`).column);
 							if ((lookupFunctions.includes(name) || name === "SUMPRODUCT") && Array.isArray(values)) values.width = Math.abs(columnOf(token.end) - columnOf(token.start)) + 1;
@@ -1494,6 +1527,111 @@ function formatISODate(year, month, day) {
 				if (placeFunctions.includes(name) && args.some(waiting)) return placeFunction(name, args, resolvers);
 				if (wholeAggregates.includes(name) && args.some(isWhole)) return wholeSheetAggregate(name, args, resolvers);
 				return formulaFunction(name, args);
+			};
+			// ROW() is the row the formula is on, ROW(B7) that of a reference.
+			const parseRow = () => {
+				if (at(")")) {
+					consume("punctuation", ")");
+					const row = resolvers.row?.();
+					if (!row) throw new Error("#VALUE!");
+					return row;
+				}
+				const token = current();
+				let reference = "";
+				if (token?.type === "sheetcell") reference = token.value;
+				else if (token?.type === "sheetrange") reference = token.start;
+				else if (token?.type === "cell") reference = token.value;
+				else {
+					spliceName();
+					if (current() === token || current()?.type !== "cell") throw new Error("#VALUE!");
+					reference = current().value;
+				}
+				if (!/\d/.test(reference)) throw new Error("#VALUE!");
+				position += 1;
+				if (at(":")) { consume("punctuation", ":"); consume("cell"); }
+				consume("punctuation", ")");
+				return parseCellReference(reference).globalRow;
+			};
+			// A range as a token stands at \`index\`: how many tokens it takes, or 0.
+			const rangeAt = (index) => {
+				const token = tokens[index];
+				if (token?.type === "columns" || token?.type === "sheetrange") return 1;
+				return token?.type === "cell" && tokens[index + 1]?.value === ":" && tokens[index + 2]?.type === "cell" ? 3 : 0;
+			};
+			const comparisons = ["=", "<>", "<", "<=", ">", ">="];
+			const isComparison = (token) => token?.type === "operator" && comparisons.includes(token.value);
+			// comparesColumns says whether this SUMPRODUCT, past its "(", compares a
+			// range with something, or multiplies whole columns.
+			const comparesColumns = () => {
+				for (let index = position, depth = 0; index < tokens.length && depth >= 0; index += 1) {
+					const token = tokens[index];
+					if (token.type === "punctuation" && token.value === "(") depth += 1;
+					else if (token.type === "punctuation" && token.value === ")") depth -= 1;
+					else if (token.type === "columns" || (token.type === "sheetrange" && !/\d/.test(token.start))) return true;
+					else {
+						const taken = rangeAt(index);
+						if (taken && (isComparison(tokens[index + taken]) || isComparison(tokens[index - 1]))) return true;
+					}
+				}
+				return false;
+			};
+			const useSumIfs = () => refuse(resolvers, "gives SUMPRODUCT a calculation over columns that it does not work out.", "To add one column where others meet conditions use SUMIFS, as in SUMIFS(E:E, C:C, \"West\"), or COUNTIFS to count them. To multiply columns, add a calculated column and sum it.");
+			// parseSumProduct is SUMPRODUCT of conditions on columns and at most one
+			// column of numbers, such as (C:C="West")*E:E, which is SUMIFS (or
+			// COUNTIFS), and worked out as that where the data lives.
+			const parseSumProduct = () => {
+				const conditions = [];
+				const values = [];
+				const operand = () => {
+					const token = current();
+					const taken = rangeAt(position);
+					if (!taken) useSumIfs();
+					position += taken;
+					if (token.type === "columns") return { wholeColumns: { start: token.start, end: token.end } };
+					if (token.type === "cell") return resolvers.range(token.value, tokens[position - 1].value);
+					const read = !/\d/.test(token.start) && resolvers.sheetColumns ? resolvers.sheetColumns : resolvers.sheetRange;
+					if (!read) throw new Error("#REF!");
+					return read(token.sheet, token.start, token.end);
+				};
+				// Conditions count as numbers once multiplied or turned by --.
+				const product = () => {
+					let factors = 0;
+					let coerced = false;
+					do {
+						if (factors) consume("operator", "*");
+						factors += 1;
+						let minus = 0;
+						while (at("-")) { consume("operator", "-"); minus += 1; }
+						if (minus % 2) useSumIfs();
+						coerced ||= minus > 0;
+						if (!at("(")) { values.push(operand()); continue; }
+						consume("punctuation", "(");
+						const taken = rangeAt(position);
+						if (taken && isComparison(tokens[position + taken])) {
+							const range = operand();
+							const operator = consume("operator").value;
+							const value = parseConcat();
+							if (Array.isArray(value)) useSumIfs();
+							if (typeof value === "string" && value.startsWith("#")) throw new Error(value);
+							conditions.push({ range, criterion: criterionFor(operator, value) });
+						} else coerced = product() || coerced;
+						consume("punctuation", ")");
+					} while (at("*"));
+					return coerced || factors > 1;
+				};
+				do {
+					if (at(",")) consume("punctuation", ",");
+					const found = conditions.length;
+					if (!product() && conditions.length > found) refuse(resolvers, "gives SUMPRODUCT a condition by itself, which counts as nothing.", "Put -- before it, as in SUMPRODUCT(--(C:C=\"West\")), or use COUNTIFS.");
+				} while (at(","));
+				consume("punctuation", ")");
+				if (values.length > 1 || (!conditions.length && !values.length)) useSumIfs();
+				const ranges = [...conditions.map((condition) => condition.range), ...values];
+				const whole = ranges.filter(isWhole);
+				if (whole.some((range) => range.wholeColumns.start !== range.wholeColumns.end || range.sheet !== whole[0].sheet) || (whole.length && whole.length !== ranges.length)) useSumIfs();
+				if (!conditions.length) return isWhole(values[0]) ? wholeSheetAggregate("SUM", values, resolvers) : formulaFunction("SUM", values);
+				const pairs = conditions.flatMap((condition) => [condition.range, condition.criterion]);
+				return conditionalAggregate(values.length ? "SUMIFS" : "COUNTIFS", values.length ? [values[0], ...pairs] : pairs, resolvers);
 			};
 			const result = parseExpression();
 			if (position !== tokens.length) throw new Error("#FORMULA!");

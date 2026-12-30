@@ -98,3 +98,17 @@ test("a total of cells starts from its range's first cell", async () => {
 	assert.equal(firstReferencedRangeStart("=B2+SUM(A1:A9)"), null, "it starts with a single cell");
 	assert.equal(firstReferencedRangeStart("=SUM(Targets!C2:C9)"), null, "another sheet's range is not this sheet's");
 });
+
+test("one XLOOKUP returning several columns is one formula a column", async () => {
+	const { oneColumnEach } = await import("./formula-format.js");
+	assert.deepEqual(oneColumnEach("=XLOOKUP(A2, 'Worksheet 1'!A:A, 'Worksheet 1'!C:E, \"a,b\")"), ["C", "D", "E"].map((letter) => `=XLOOKUP(A2, 'Worksheet 1'!A:A, 'Worksheet 1'!${letter}:${letter}, "a,b")`));
+	assert.deepEqual(oneColumnEach("=XLOOKUP(A2, A$1:A$9, $B$1:$C$9)"), ["=XLOOKUP(A2, A$1:A$9, $B$1:$B$9)", "=XLOOKUP(A2, A$1:A$9, $C$1:$C$9)"]);
+	for (const other of ["=XLOOKUP(A2, A:A, B:B)", "=SUM(XLOOKUP(A2, A:A, B:C))", "=XLOOKUP(A2, A:A, B:C)+1", "=1"]) assert.equal(oneColumnEach(other), null, other);
+});
+
+test("a SUMPRODUCT takes its format from what it adds up, not from its conditions", async () => {
+	const { answeredFrom, inheritedSheetColumnFormat } = await import("./formula-format.js");
+	const columns = () => [{ type: "text" }, { type: "currency" }];
+	for (const formula of ['=SUMPRODUCT((Orders!A:A="West")*Orders!B:B)', '=SUMPRODUCT(--(Orders!A:A="West"), Orders!B:B)']) assert.equal(inheritedSheetColumnFormat(answeredFrom(formula), columns), "currency", formula);
+	assert.equal(inheritedSheetColumnFormat(answeredFrom('=SUMPRODUCT(--(Orders!A:A="West"))'), columns), "");
+});

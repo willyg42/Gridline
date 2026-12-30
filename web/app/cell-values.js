@@ -6,14 +6,15 @@ import {
 	connectedTableForWorksheet, evaluateCalculatedExpression, compileCalculatedExpression, evaluateFormulaExpression, expandNames, normalizeCellFormat, parseCellReference, tokenizeFormula,
 } from "./globals.js";
 import { findName, relabelName } from "./defined-names.js";
+import { shownThenFor, shownThenNote } from "./shown-then.js";
 import { blankSheetTable, findWorksheet, isPivotWorksheet, sheetReader } from "./sheet-references.js";
 import { everyRowResolvers } from "./every-row.js";
 import { isPlace, oneColumnAtATime, otherSheetConditional, otherSheetLookup, typedOnSheet, liveTable, labelIn, tableWorksheet } from "./sheet-totals.js";
-import { addNotes, isErrorValue, noting, sheetColumnKeys, tableCells } from "./sheet-cells.js";
+import { addNotes, isErrorValue, noting, sheetColumnKeys, sheetColumnsShown, tableCells } from "./sheet-cells.js";
 import { lookedUp, missingSheet, notSearched, sheetError, withReasons } from "./sheet-errors.js";
 import { formulaProblem } from "./error-hints.js";
-import { describedSource } from "./freshness.js";
 import { pivotDataOf, pivotValuesOf } from "./pivot-values.js";
+import { describedSource } from "./freshness.js";
 import { columnKeysFor, indexToLetters, relabelFormula, relabelSheetColumns, sheetColumnKeysFor } from "./formula-columns.js";
 import { noteText } from "./cell-notes-model.js";
 import { restrictedReached, sharedRestrictions } from "./restricted-columns.js";
@@ -21,6 +22,7 @@ import { overlayKeysOfColumn } from "./calculated-column-model.js";
 import { dropDependents, dropElsewhere } from "./formula-cache.js";
 import { coverageText, typedCountText } from "./column-totals-model.js";
 import { isBlankSheetSource, placeOf } from "./blank-sheet-model.js";
+import { asShown, asWritten, inSubtotal, isSubtotal } from "./subtotal.js";
 
 // The column keys on screen, in order, which formula letters stand for. A
 // pivot shows its own columns, and its formulas are left as they are.
@@ -137,7 +139,8 @@ export function formulaForCell(row, column) {
 	const key = formulaCellKey(row, column);
 	let formula = migrateOverlay(state.formulas, key, row, column) ? state.formulas[key] : null;
 	if (typeof formula === "string") {
-		formula = createFormulaRecord(formula);
+		// Kept before filters were: it counts every row.
+		formula = createFormulaRecord(formula, { expression: formula }, { copied: true });
 		state.formulas[key] = formula;
 	}
 	return currentFormula(key, formula) || null;
@@ -337,6 +340,7 @@ export function getCellValue(row, column, stack = new Set()) {
 	const formula = formulaForCell(row, column);
 	const overlay = valueForCell(row, column);
 	if (!formula && overlay.found) return overlay.value;
+	if (formula && inSubtotal() && isSubtotal(formula.expression)) return "";
 	if (!formula && state.page.columns[column].calculated) {
 		const columnKey = state.page.columns[column].key;
 		if (Object.prototype.hasOwnProperty.call(state.page.rows[row] || {}, columnKey)) return state.page.rows[row][columnKey];
@@ -529,9 +533,11 @@ function legacyViewIdentity(raw) {
 	return `view:${legacyScopeHash()}\u001e${raw}`;
 }
 
-export const createFormulaRecord = (expression) => holdingRows(() => formulaRecord(expression));
+// `from` is the record the text was copied or filled from, or typed over, for
+// what it keeps of other sheets' filters (see shown-then.js).
+export const createFormulaRecord = (expression, from = null, { copied = false } = {}) => holdingRows(() => formulaRecord(expression, from, copied));
 
-function formulaRecord(expression) {
+function formulaRecord(expression, from, copied) {
 	const bindings = {};
 	const ranges = {};
 	let tokens;
@@ -558,7 +564,15 @@ function formulaRecord(expression) {
 	}
 	const keys = screenColumnKeys();
 	const sheetColumns = sheetColumnKeysFor(expression, sheetColumnKeys);
-	return { expression, bindings, ranges, ...(keys ? { columns: columnKeysFor(expression, keys) } : {}), ...(Object.keys(sheetColumns).length ? { sheetColumns } : {}) };
+	const shownThen = shownThenFor(expression, {
+		from, copied, live: liveTable,
+		expand: (found) => expandNames(found, nameReference),
+		find: (name) => {
+			const worksheet = findWorksheet(state.worksheets, name);
+			return worksheet && worksheet.id !== state.activeWorksheetId && tableCells.shows(worksheet) ? worksheet : null;
+		},
+	});
+	return { expression, bindings, ranges, ...(keys ? { columns: columnKeysFor(expression, keys) } : {}), ...(Object.keys(sheetColumns).length ? { sheetColumns } : {}), ...(shownThen ? { shownThen } : {}) };
 }
 
 // The cells of ranges typed on the rows on screen, one list for all the
@@ -592,14 +606,14 @@ export function nameReference(name) {
 // A cell formula reads other sheets' blank cells, their tables and, as last
 // drawn this session, their pivots. A calculated column runs in Snowflake, so
 // it reads only blank sheets, which are kept in the workbook.
-const cellSheetReader = () => sheetReader(state.worksheets, { pivotValues: (worksheet) => pivotValuesOf(worksheet.id), pivotData: (worksheet) => pivotDataOf(worksheet.id), tables: tableCells });
+const cellSheetReader = (formula = null) => sheetReader(state.worksheets, { shownThen: formula?.shownThen, own: state.activeWorksheetId, pivotValues: (worksheet) => pivotValuesOf(worksheet.id), pivotData: (worksheet) => pivotDataOf(worksheet.id), tables: tableCells });
 
 // readSheet reads another sheet through `read`; an error there is this
 // formula's error, and a sheet the workbook does not have is said to be missing.
-function readSheet(name, read) {
+function readSheet(name, read, formula = null) {
 	readElsewhere();
 	if (!findWorksheet(state.worksheets, name)) throw missingSheet(name);
-	const value = read(cellSheetReader());
+	const value = read(cellSheetReader(formula));
 	if (isErrorValue(value)) throw new Error(value);
 	return value;
 }
@@ -607,7 +621,7 @@ function readSheet(name, read) {
 // sheetRowsTotal is a range of another sheet in SUM and the like. A long one
 // is Snowflake's total, which leaves out what was typed over those columns.
 function sheetRowsTotal(formula, name, start, end, stack, want) {
-	const answer = readSheet(name, (reader) => reader.rows(name, start, end, stack, want));
+	const answer = readSheet(name, (reader) => reader.rows(name, start, end, stack, want), formula);
 	if (answer.totals) {
 		const [first, last] = [start, end].map((reference) => columnLettersToIndex(normalizeReference(reference).replace(/\d+$/, ""))).sort((left, right) => left - right);
 		const sheet = findWorksheet(state.worksheets, name).id;
@@ -659,11 +673,13 @@ export function typedTotalNote(formula) {
 const coveredSheets = new WeakMap();
 
 function noteCovered(formula, sheet, rows, loadedOnly = false, typed = 0) {
-	coveredSheets.get(formula)?.set(sheet, { sheet, rows: Number.isFinite(rows) ? rows : null, loadedOnly, typed: Math.max(typed, coveredSheets.get(formula).get(sheet)?.typed || 0) });
+	coveredSheets.get(formula)?.set(sheet, { sheet, rows: Number.isFinite(rows) ? rows : null, loadedOnly, shown: inSubtotal(), typed: Math.max(typed, coveredSheets.get(formula).get(sheet)?.typed || 0) });
 }
 
-// coveredNote says which rows a formula's whole columns cover, a line for each
-// sheet whose view leaves some out: "42 of 78 rows: filtered on Worksheet 2".
+// coveredNote says which rows a formula's whole columns cover, where its own
+// sheet's view leaves some out: "42 of 78 rows: filtered on this sheet".
+// Another worksheet's are read as if unfiltered, so only the values typed over
+// them and ALLROWS are said of it.
 export function coveredNote(formula) {
 	return [...(coveredSheets.get(formula) || [])].map(([, { sheet, ...covered }]) => [
 		coveredSheetNote(sheet, covered),
@@ -671,32 +687,32 @@ export function coveredNote(formula) {
 	].filter(Boolean).join("\n")).filter(Boolean).join("\n");
 }
 
-function coveredSheetNote(sheet, { rows, loadedOnly, everyRow }) {
+function coveredSheetNote(sheet, { rows, loadedOnly, everyRow, shown }) {
 	const worksheet = sheet ? state.worksheets.find((each) => each.id === sheet) : null;
 	const table = worksheet ? liveTable(worksheet) : null;
 	if (sheet && !table) return "";
 	const view = sheet ? table.runtime || table.view || {} : state;
 	if (everyRow) return narrowed(view) ? `Every row of ${worksheet?.name || "this sheet"}, whatever its filters` : "";
+	// Only SUBTOTAL follows another worksheet's filter.
+	if (sheet && !shown) return "";
 	return coverageText({
 		rows, loadedOnly, total: view.exactCount ?? null, approximate: view.page?.approximateRows ?? (table ? describedSource(table.source, table.connection || "")?.approximateRows : null) ?? null,
 		filtered: Boolean(view.filters?.length), searched: Boolean(view.search), unique: view.unique === true, sheet: worksheet?.name || "this sheet",
 	});
 }
 
-// coveredElsewhere says whether a formula's whole columns are of another
-// worksheet whose filter, search or unique rows leave some out: its cell is
-// marked, as nothing else on its own sheet shows it.
-export const coveredElsewhere = (formula) => [...(coveredSheets.get(formula) || [])].some(([, { sheet, ...covered }]) => sheet && !covered.everyRow && coveredSheetNote(sheet, covered));
-
 const narrowed = (view) => Boolean(view.search || view.filters?.length || view.unique);
 
-// leavesRowsOut says whether a filter, search or unique rows, on this
-// worksheet or another, leave rows out of the whole columns a formula reads,
-// which ALLROWS would take in.
-export const leavesRowsOut = (formula) => [...(coveredSheets.get(formula)?.values() || [])].some(({ sheet, everyRow }) => {
-	const table = sheet ? tableWorksheet(state.worksheets, sheet)?.table : null;
-	return !everyRow && (sheet ? Boolean(table) && narrowed(table.runtime || table.view || {}) : !isBlankSheetSource(state.source) && narrowed(state));
-});
+// leavesRowsOut says whether this worksheet's filter, search or unique rows
+// leave rows out of its whole columns a formula reads, which ALLROWS would take
+// in.
+export const leavesRowsOut = (formula) => Boolean(formula?.shownThen) || !/\bSUBTOTAL\s*\(/i.test(formula?.expression || "") && [...(coveredSheets.get(formula)?.values() || [])].some(({ sheet, everyRow }) => !sheet && !everyRow && !isBlankSheetSource(state.source) && narrowed(state));
+
+// heldNote says which sheets' filters a formula keeps, of the last working out.
+export const heldNote = (formula) => (formula?.shownThen ? Object.entries(formula.shownThen).map(([id, then]) => {
+	const name = state.worksheets.find((each) => each.id === id)?.name;
+	return name ? shownThenNote(name, then, sheetColumnsShown(name) || []) : "";
+}).filter(Boolean).join("\n") : "");
 
 // formulaBarNote is what is said beside the formula bar of a formula that has
 // a value: the rows it covers, typed values that are not in it or, in a total
@@ -704,7 +720,7 @@ export const leavesRowsOut = (formula) => [...(coveredSheets.get(formula)?.value
 export function formulaBarNote(formula) {
 	if (!formula) return "";
 	const whole = (totalledRanges.get(formula) || []).some((range) => !/\d/.test(range.start));
-	return [coveredNote(formula), typedTotalNote(formula).split("\n").filter((line) => whole || line.endsWith("not included")).join("\n"), restrictedUseNote(formula)].filter(Boolean).join("\n");
+	return [heldNote(formula), coveredNote(formula), typedTotalNote(formula).split("\n").filter((line) => whole || line.endsWith("not included")).join("\n"), restrictedUseNote(formula)].filter(Boolean).join("\n");
 }
 
 // restrictedUseNote says that a formula reads a calculated column built from a
@@ -767,7 +783,7 @@ function typedHereNote(formula, ranges) {
 	return [included.size ? `Includes ${typedCountText(included.size)}` : "", excluded.size ? `Snowflake values: ${typedCountText(excluded.size)} on this sheet not included` : ""].filter(Boolean).join("\n");
 }
 
-const evaluateFormula = (formula, stack) => holdingRows(() => workedOut(formula, stack));
+const evaluateFormula = (formula, stack) => asWritten(() => holdingRows(() => workedOut(formula, stack)));
 
 function workedOut(formula, stack = new Set()) {
 	totalledRanges.set(formula, []);
@@ -801,6 +817,9 @@ function workedOut(formula, stack = new Set()) {
 		}),
 		approximate: () => { approximate = true; },
 		refused: (why) => { throw sheetError("#VALUE!", why); },
+		shownThen: (sheet) => Boolean(formula.shownThen?.[findWorksheet(state.worksheets, sheet)?.id]),
+		subtotal: asShown,
+		row: () => (reading?.at ? state.pageRowNumbers[reading.at.row] : null),
 		conditional: (question) => {
 			const letters = new Set([...question.conditions.map((condition) => condition.column), question.sum]);
 			const elsewhere = question.sheet && question.sheet !== state.activeWorksheetId ? question.sheet : "";
@@ -814,19 +833,18 @@ function workedOut(formula, stack = new Set()) {
 		},
 		lookup: (question) => {
 			const elsewhere = question.sheet && question.sheet !== state.activeWorksheetId ? question.sheet : "";
-			// Only the rows its worksheet shows are searched.
 			if (elsewhere) {
 				readElsewhere();
 				noteCovered(formula, elsewhere, null);
 				for (const column of [question.column, ...question.returns]) noteTotalled(formula, column, column, true, elsewhere);
 			}
-			return elsewhere ? otherSheetLookup(question) : resolveLookupColumns(question, stack, formula);
+			return elsewhere ? otherSheetLookup({ ...question, everyRow: !inSubtotal() }) : resolveLookupColumns(question, stack, formula);
 		},
 		// A reference naming the sheet the formula is on ('Targets'!C:C on
 		// Targets) is read as this sheet's own, so a formula inside the range it
 		// totals is a #CYCLE!, not counted twice.
-		sheetReference: (sheet, reference) => (loadedHere(sheet, reference) ? resolveFormulaReference(reference, stack, formula) : readSheet(sheet, (reader) => reader.reference(sheet, reference, stack))),
-		sheetRange: (sheet, start, end) => ((/\d/.test(start) ? loadedHere(sheet, start, end) : isThisBlankSheet(sheet)) ? thisSheetRange(start, end, stack, formula) : readSheet(sheet, (reader) => reader.range(sheet, start, end, stack))),
+		sheetReference: (sheet, reference) => (loadedHere(sheet, reference) ? resolveFormulaReference(reference, stack, formula) : readSheet(sheet, (reader) => reader.reference(sheet, reference, stack), formula)),
+		sheetRange: (sheet, start, end) => ((/\d/.test(start) ? loadedHere(sheet, start, end) : isThisBlankSheet(sheet)) ? thisSheetRange(start, end, stack, formula) : readSheet(sheet, (reader) => reader.range(sheet, start, end, stack), formula)),
 		sheetColumns: (sheet, start, end) => {
 			if (isThisBlankSheet(sheet)) return resolveWholeColumns(start, end, stack, formula);
 			const answer = readSheet(sheet, (reader) => reader.columns(sheet, start, end, stack));
@@ -917,7 +935,7 @@ function unanswered(whole) {
 // each column are handed back for the formula to match itself; a read that
 // failed says so.
 function resolveConditionalColumns({ conditions, sum, sheet, want = null }, stack, formula) {
-	if (sheet && sheet !== state.activeWorksheetId) return otherSheetConditional({ sheet, conditions, sum, want });
+	if (sheet && sheet !== state.activeWorksheetId) return otherSheetConditional({ sheet, conditions, sum, want, everyRow: !inSubtotal() });
 	const page = state.page;
 	const letters = [...conditions.map((condition) => condition.column), sum];
 	const indexes = letters.map(columnLettersToIndex);
@@ -1046,7 +1064,7 @@ function resolveFormulaRange(startReference, endReference, stack, formula) {
 	const text = `${normalizeReference(startReference)}:${normalizeReference(endReference)}`;
 	// Cells typed on rows since sorted are pinned to them, whatever the range says now.
 	const pinned = formula.ranges?.[text];
-	const key = pinned || `range\u001f${text}`;
+	const key = inSubtotal() ? `subtotal\u001f${text}` : pinned || `range\u001f${text}`;
 	const [start, end] = [startReference, endReference].map(parseCellReference);
 	const block = { top: Math.min(start.globalRow, end.globalRow) - 1, bottom: Math.max(start.globalRow, end.globalRow) - 1, left: Math.min(start.column, end.column), right: Math.max(start.column, end.column) };
 	reading?.reads.push(block);

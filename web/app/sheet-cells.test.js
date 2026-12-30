@@ -18,7 +18,7 @@ const tableSheet = (name, { view = {}, layout = { order: ["region", "net"], hidd
 const blankSheet = (name, formulas = {}, typed = {}) => ({ id: name, name, activeObjectId: `${name}-t`, objects: [{ id: `${name}-t`, type: "connectedTable", source: "gridline:sheet", values: typed, formulas }] });
 
 // serve answers the two requests a page takes from `total` rows, noting them.
-function serve(t, { total = 25, keyed = true, delay = 0, fail = null } = {}) {
+function serve(t, { total = 25, keyed = true, delay = 0, fail = null, narrows = false } = {}) {
 	const seen = { sessions: [], pages: [], aborted: 0, headers: [] };
 	const before = { fetch: globalThis.fetch, worksheets: state.worksheets, active: state.activeWorksheetId };
 	let size = 10;
@@ -34,11 +34,13 @@ function serve(t, { total = 25, keyed = true, delay = 0, fail = null } = {}) {
 		}
 		const row = Number(new URL(url, "http://x").searchParams.get("row") || 1);
 		seen.pages.push(row);
+		// With `narrows`, a filtered session's rows say which filter made them.
+		const asked = narrows ? seen.sessions[Number(String(url).match(/query-sessions\/s(\d+)/)?.[1] || seen.sessions.length) - 1]?.filters?.[0]?.value : "";
 		if (fail?.()) return { ok: false, status: 502, json: async () => ({ error: "Snowflake did not answer" }) };
 		const count = Math.max(0, Math.min(size, total - row + 1));
 		return { ok: true, status: 200, json: async () => ({
 			columns: columns.slice(0, 2), startRow: row, nextCursor: row + size <= total ? "next" : "", approximateRows: total,
-			rows: Array.from({ length: count }, (_, at) => ({ region: `R${row + at}`, net: `${row + at}.50` })),
+			rows: Array.from({ length: count }, (_, at) => ({ region: `R${row + at}${asked ? ` ${asked}` : ""}`, net: `${row + at}.50` })),
 			rowIds: Array.from({ length: count }, (_, at) => (keyed ? `k${row + at}` : `offset:${row + at - 1}`)),
 		}) };
 	};
@@ -60,7 +62,7 @@ const reader = () => sheetReader(state.worksheets, { tables: tableCells });
 const reasonOf = (run) => { try { run(); } catch (error) { return `${error.message} ${error.reason?.summary || ""}`; } return ""; };
 
 // steward (round 32): ='Worksheet 2'!C3 on a blank sheet was #REF!.
-test("a cell of another worksheet's table is read in that worksheet's own view, whether or not it was opened", async (t) => {
+test("a cell of another worksheet's table is read in that worksheet's sort, unfiltered, whether or not it was opened", async (t) => {
 	const seen = serve(t);
 	state.worksheets = [blankSheet("Report"), tableSheet("Orders", { view: { search: "west", filters: [{ column: "region", operator: "equals", value: "R" }] } })];
 	assert.match(reasonOf(() => reader().reference("Orders", "B3")), /^#BUSY! is reading rows of Orders\.$/, "on its way");
@@ -71,8 +73,12 @@ test("a cell of another worksheet's table is read in that worksheet's own view, 
 	assert.deepEqual(seen.pages, [1], "one page, shared by the formulas");
 	assert.equal(seen.sessions.length, 1);
 	const { sort, search, filters, columns: asked, limit } = seen.sessions[0];
-	assert.deepEqual({ sort, search, asked, limit, filter: filters[0].column }, { sort: "net", search: "west", asked: ["region", "net"], limit: 10, filter: "region" });
+	assert.deepEqual({ sort, search, asked, limit, filters }, { sort: "net", search: "", asked: ["region", "net"], limit: 10, filters: [] }, "a filter and a search only hide rows");
 	assert.ok(seen.renders() >= 1, "and the grid is drawn when it arrives");
+	// A formula that names its own sheet reads what that sheet shows.
+	assert.throws(() => reader().as("Orders").reference("Orders", "B3"), /#BUSY!/);
+	await wait();
+	assert.deepEqual([seen.sessions[1].search, seen.sessions[1].filters.length], ["west", 1]);
 });
 
 test("a range reads the pages it needs, and rows past the end are empty", async (t) => {
@@ -331,14 +337,30 @@ test("whole columns of a sheet whose rows are all here are read with what is typ
 	assert.deepEqual(show("=SUM(Orders!B:B)"), ["#BUSY!", ""]);
 	await wait();
 	// 1.5 + 100 + 3.5 + 4.5 + 5.5 + 6.5 + 7.5, the typed 100 in place of 2.5.
+	// Addresses written while it is filtered are read as filtered, through a
+	// session of their own.
+	assert.deepEqual(show("=SUM(Orders!B1:B7)"), ["#BUSY!", ""]);
+	await wait();
 	assert.deepEqual(show("=SUM(Orders!B1:B7)"), [129, ""]);
-	assert.deepEqual(show("=SUM(Orders!B:B)"), [129, "7 rows: filtered on Orders\nReads 1 typed value on Orders"]);
-	assert.deepEqual(show("=COUNT(Orders!A:A)"), [0, "7 rows: filtered on Orders"], "none is typed in that column");
-	assert.deepEqual(show('=SUMIFS(Orders!B:B,Orders!A:A,"R2")'), [100, "7 rows: filtered on Orders\nReads 1 typed value on Orders"]);
-	assert.equal(seen.pages.length, 1, "from the one page");
+	assert.deepEqual(show("=SUM(Orders!B:B)"), [129, "Reads 1 typed value on Orders"]);
+	assert.deepEqual(show("=COUNT(Orders!A:A)"), [0, ""], "none is typed in that column");
+	assert.deepEqual(show('=SUMIFS(Orders!B:B,Orders!A:A,"R2")'), [100, "Reads 1 typed value on Orders"]);
+	assert.equal(seen.pages.length, 2, "one page whole and one filtered");
 	orders.objects[0].runtime = { ...orders.objects[0].view, page: { columns: columns.slice(0, 2), approximateRows: 80 }, exactCount: 78, pageSegments: [], values: orders.objects[0].values, formulas: {} };
-	assert.deepEqual(show("=SUM(Orders!B:B)"), [129, "7 of 78 rows: filtered on Orders\nReads 1 typed value on Orders"]);
-	assert.equal(values.formulaBarNote(values.formulaForCell(0, 0)), "7 of 78 rows: filtered on Orders\nReads 1 typed value on Orders");
+	assert.deepEqual(show("=SUM(Orders!B:B)"), [129, "Reads 1 typed value on Orders"]);
+	assert.equal(values.formulaBarNote(values.formulaForCell(0, 0)), "Reads 1 typed value on Orders");
+});
+
+// scale (round 36): the formula typed on that sheet shows there what the
+// sheet's filter leaves, so that is what it is read as.
+test("a formula typed on another sheet keeps that sheet's filter for its own whole columns", async (t) => {
+	const seen = serve(t, { total: 7 });
+	const filters = [{ column: "region", operator: "equals", value: "R" }];
+	state.worksheets = [blankSheet("Report"), tableSheet("Orders", { view: { filters }, formulas: { [`k1${sep}net`]: "=COUNTA(A:A)" } })];
+	const read = () => reader().reference("Orders", "B1");
+	for (let turn = 0; turn < 4 && /#BUSY!/.test(reasonOf(read)); turn += 1) await wait();
+	assert.equal(read(), 7);
+	assert.deepEqual(seen.sessions.map((session) => session.filters.length).sort(), [0, 1], "the address unfiltered, its whole column as shown");
 });
 
 test("a worksheet not opened since the page was says its columns' types, from its table's description", async (t) => {
@@ -375,4 +397,51 @@ test("a worksheet not opened since the page was says its columns' types, from it
 	describedColumns("DB.S.OTHER", "", Date.now() + 60_000);
 	await wait(20);
 	assert.equal(describedColumns("DB.S.OTHER").get("net").type, "currency", "asked again later");
+});
+
+// scale (round 37): a cell pointed at on a filtered sheet gave another row's value.
+test("an address written while a sheet is filtered counts the rows shown then, whatever is filtered later, and copies keep that", async (t) => {
+	serve(t, { narrows: true });
+	const orders = tableSheet("Orders", { view: { filters: [{ column: "region", operator: "equals", value: "Central" }] } });
+	state.worksheets = [blankSheet("Report"), orders];
+	const filtered = (value) => { orders.objects[0].view.filters = value ? [{ column: "region", operator: "equals", value }] : []; };
+	const worked = async (record) => {
+		state.formulas = { [values.formulaCellKey(0, 0)]: record };
+		for (let tries = 0; tries < 8; tries += 1) {
+			state.formulaValueCache.clear();
+			const value = values.getCellValue(0, 0);
+			if (value !== "#BUSY!") return value;
+			await wait();
+		}
+		return "#BUSY!";
+	};
+	const saved = { ...state };
+	t.after(() => Object.assign(state, saved));
+	Object.assign(state, { source: "gridline:sheet", page: blankSheetPage(), pageRowNumbers: [1], values: {}, formulas: {}, names: [], filters: [], calculatedColumns: [], pivotResult: null, search: "", formulaValueCache: new Map() });
+	fakeActions({ globalRowNumber: (row) => row + 1, createQuerySnapshot: () => ({ source: "gridline:sheet", sort: "", filters: [], columns: [], calculatedColumns: [] }), renderVirtualRows: () => {} });
+
+	const cell = values.createFormulaRecord("=Orders!A3");
+	const range = values.createFormulaRecord('=Orders!A2&"/"&INDEX(Orders!A:A,4)&"/"&INDEX(Orders!A2:A5,1)');
+	const lookup = values.createFormulaRecord('=INDEX(Orders!A:A,MATCH("R3",Orders!A:A,0))');
+	for (const later of ["Central", "West", ""]) {
+		filtered(later);
+		assert.equal(await worked(cell), "R3 Central", `filtered to ${later || "nothing"} afterwards`);
+		assert.equal(await worked(range), "R2 Central/R4 Central/R2 Central");
+	}
+	assert.equal(await worked(lookup), "R3", "a value looked up is looked for in every row");
+	assert.match(values.formulaBarNote(cell), /as they were filtered when this formula was written \(Region Equals Central\)/);
+	assert.equal(values.leavesRowsOut(cell), true, "so Use every row is offered");
+	assert.equal(await worked(values.createFormulaRecord("=ALLROWS(Orders!A3)", cell)), "R3");
+
+	// Written unfiltered, it stays so, also copied or entered again while filtered.
+	const plain = values.createFormulaRecord("=Orders!A3");
+	filtered("West");
+	assert.equal(await worked(plain), "R3");
+	assert.equal(await worked(values.createFormulaRecord("=Orders!A4", plain, { copied: true })), "R4");
+	assert.equal(await worked(values.createFormulaRecord("=Orders!A3", plain)), "R3");
+	// A copy of a filtered one keeps its filter; another address typed over it is of what shows now.
+	assert.equal(await worked(values.createFormulaRecord("=Orders!A4", cell, { copied: true })), "R4 Central");
+	assert.equal(await worked(values.createFormulaRecord("=Orders!A4", cell)), "R4 West");
+	// Saved and opened again, it says the same.
+	assert.equal(await worked(JSON.parse(JSON.stringify(cell))), "R3 Central");
 });

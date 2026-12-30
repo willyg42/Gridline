@@ -327,7 +327,7 @@ func measureHeadings(ticket model.ExportTicket) [][]string {
 
 // defaultHeading names a value by its summary: "Sum of Transactions".
 func defaultHeading(measure model.AggregateMeasure, labels map[string]string) string {
-	name := measure.Function
+	name := functionWords(measure.Function)
 	if name != "" {
 		name = strings.ToUpper(name[:1]) + name[1:]
 	}
@@ -433,6 +433,28 @@ type sheetRestricted struct {
 	Unchecked int
 	// TakenOut is what a restriction took out besides the columns.
 	TakenOut string
+	// StillOut are columns no longer restricted that the schedule goes on
+	// leaving out, as nobody has put them back.
+	StillOut []string
+}
+
+// stillOut names the columns a part of a schedule leaves out though they are
+// no longer restricted.
+func stillOut(left *scheduleLeftOut, ticket model.ExportTicket) []string {
+	if left == nil || left.Whole {
+		return nil
+	}
+	var names []string
+	for _, column := range left.Columns {
+		restricted, labels := left.Request.RestrictedColumns, ticket.Labels
+		if compare := ticket.PivotOptions.Compare; compare != nil && strings.EqualFold(compare.Source, column.Source) {
+			restricted, labels = left.Request.RestrictedCompared, ticket.CompareLabels
+		}
+		if !slices.Contains(restricted, column.Column) {
+			names = append(names, firstNonEmpty(labels[column.Column], column.Column))
+		}
+	}
+	return names
 }
 
 func sheetRestrictedOf(ticket model.ExportTicket, sheet string) sheetRestricted {

@@ -93,6 +93,8 @@ type SliceExportStream struct {
 	Cut       bool
 	position  int
 	QueryText string
+	// Hidden counts the values a pivot that hides small groups hides.
+	Hidden *PivotHidden
 	// Chart, when present, is drawn in an Excel file from these rows.
 	Chart *ExportChart
 	// Headline is a laid-out pivot's grand total of each value, for the text
@@ -270,6 +272,8 @@ type ExportHeadline struct {
 	Partial bool
 	// Look is how the sheet's conditional formatting shows it.
 	Look CellLook
+	// Hidden is the mark of a small group's value ("<5"), which has no Value.
+	Hidden string
 }
 
 // CellLook is a cell's conditional formatting: its fill and text colour

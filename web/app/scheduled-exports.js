@@ -5,7 +5,7 @@
 // (schedule-hosting.js); where neither is so the menu item stays hidden.
 import { setLiveText } from "./live-text.js";
 import { scopedFetch } from "./connection-scope.js";
-import { browserZone, hostedRecipientsProblem, hosting, managedMailText, noteHosting, whereText, writtenStayText } from "./schedule-hosting.js";
+import { browserZone, hostedRecipientsProblem, hosting, managedMailText, noteHosting, noticeField, typedNotice, whereText, writtenStayText } from "./schedule-hosting.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { number } from "./format.js";
@@ -24,14 +24,16 @@ import { dimensionLabel } from "./field-keys.js";
 import { fileRulesNote } from "./conditional-format-model.js";
 import { leavesOutPartials } from "./latest-periods.js";
 import { groupOtherShown, otherShown } from "./pivot-other.js";
+import { hideSmallGroups, restrictedNow } from "./pivot-grid.js";
+import { smallGroupsOffer } from "./small-groups.js";
 import { readableSubject, addedSheetName, automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotRestrictedNote, queryRestrictedNote, restrictedUses, resumeQuestion, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, viewDifferences, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, fixedDatesNote, ranText, endingQuestion, missingEnding, missingEndingText, queryIdText, scheduleFacts, shortPivotSubject, setUpEmailFirst, skipNote } from "./scheduled-exports-model.js";
 import { lookedAtSchedules, registerScheduleNotice } from "./schedule-notice.js";
 import { showEmailOffer } from "./email-offer.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
 import { noteSchedule } from "./change-log.js";
 import { keepFocus, whileBusy } from "./busy-button.js";
-import { askedAboutAdding, askedAboutPaused, askedAboutReplacing, originView, registerScheduleViewEvents, scheduleViews, viewLine, viewShowing, withUnsaved } from "./schedule-views.js";
-import { backText, emptied, heldText, isPaused, knownTakenOut, leftOutLines, namedIn, putBack, sendingText, sentKeys, tookText, withoutKeys } from "./schedule-left-out.js";
+import { askedAboutAdding, askedAboutPaused, askedAboutPuttingBack, askedAboutReplacing, originView, registerScheduleViewEvents, scheduleViews, viewLine, viewShowing, withUnsaved } from "./schedule-views.js";
+import { backText, emptied, heldText, isPaused, knownTakenOut, leftOutLines, leftOutParts, namedIn, putBack, sendingText, sentKeys, tookText, withoutKeys } from "./schedule-left-out.js";
 import { loadSignInStart, registerSignInStart, showSignInStart, startOffer } from "./sign-in-start.js";
 import { exportRows } from "./large-export-client.js";
 import { currentMatching, matchingFiltered } from "./row-count.js";
@@ -84,9 +86,29 @@ function setStatus(text, error = false, { idle = false } = {}) {
 // path, which is long to read out; the path is on Show folder's tooltip.
 const folderName = (path) => String(path || "").split(/[\\/]/).filter(Boolean).pop() || "the exports folder";
 
+// A schedule runs by the clock while its list is open: the list is read again
+// this often, and drawn again when it has changed, so it never says "next" of
+// a time gone by.
+const listedEvery = 10_000;
+let listed = "";
+let listedTimer = 0;
+
+function watchList() {
+	clearTimeout(listedTimer);
+	listedTimer = setTimeout(async () => {
+		if (!elements.scheduledExportsDialog.open) return;
+		const body = await request(path).catch(() => null);
+		if (body && JSON.stringify(body.schedules || []) !== listed) await refresh().catch(() => {});
+		if (elements.scheduledExportsDialog.open) watchList();
+	}, listedEvery);
+	// Waiting to read again keeps nothing else running.
+	listedTimer?.unref?.();
+}
+
 async function refresh() {
 	const body = await request(path);
 	schedules = body.schedules || [];
+	listed = JSON.stringify(schedules);
 	folder = body.folder || "";
 	noteHosting(body);
 	if (elements.scheduledExportsFolder && folder) elements.scheduledExportsFolder.title = folder;
@@ -736,7 +758,7 @@ function pivotFacts() {
 	const chart = exportedChart();
 	return {
 		pivot: true, chart, chartWritten: Boolean(exportChart(chart, positions)), plain, everyRow,
-		other: otherShown(state.pivot) || groupOtherShown(state.pivot), wholePeriods: leavesOutPartials(state.pivot), latestPeriods: state.pivot.latestPeriods,
+		other: otherShown(state.pivot) || groupOtherShown(state.pivot), wholePeriods: leavesOutPartials(state.pivot), latestPeriods: state.pivot.latestPeriods, hideBelow: state.pivot.hideBelow,
 		leftOut: why && source ? `Values from ${otherTableName(source)} are not in the file: ${why}.` : "",
 	};
 }
@@ -762,6 +784,18 @@ function showRestricted(pivotShowing, blank) {
 		return fact;
 	}));
 	line.hidden = !facts.length;
+}
+
+// offerSmallGroups offers, before a pivot is emailed, to hide the figures of a
+// few rows. It turns nothing on by itself.
+function offerSmallGroups(pivotShowing) {
+	const line = elements.scheduleSmallGroups;
+	if (!line) return;
+	const known = { restricted: restrictedKeys(state.columnLayout), derived: derivedFromRestricted(state.calculatedColumns, state.columnLayout) };
+	const restricted = pivotShowing && (restrictedNow(state.pivot) || Boolean(pivotRestrictedNote(state.pivot, state.availableColumns || [], known)));
+	const offer = pivotShowing ? smallGroupsOffer({ pivot: state.pivot, restricted, small: state.pivotResult?.smallGroups || 0 }) : "";
+	elements.scheduleSmallGroupsText.textContent = offer && `${offer}.`;
+	line.hidden = !offer;
 }
 
 // showFacts lists what the form's schedule sends, and folds the rest away.
@@ -817,7 +851,7 @@ async function saveEdit(form) {
 	const { id } = editing;
 	await whileBusy(elements.scheduleAdd, async () => {
 		try {
-			const saved = await request(`${path}/${encodeURIComponent(id)}/timing`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...timingBody(form), ...(editing.autoName && form.name === lastSuggested ? { autoName: true } : {}) }) });
+			const saved = await request(`${path}/${encodeURIComponent(id)}/timing`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...timingBody(form), ...typedNotice(), ...(editing.autoName && form.name === lastSuggested ? { autoName: true } : {}) }) });
 			justSaved = saved.id;
 			noteSchedule(`Changed the schedule ${saved.name}: ${cadenceText(saved)}`, saved);
 			await refresh();
@@ -833,6 +867,7 @@ function syncForm() {
 	// Saved, there is nothing left to do: another schedule is a step of its own.
 	const folded = savedOne && !another && !editing;
 	elements.scheduleForm.hidden = folded;
+	offerSmallGroups(Boolean(state.pivotResult && pivotActive()));
 	elements.scheduleAdd.hidden = folded;
 	if (elements.scheduleAnother) {
 		elements.scheduleAnother.hidden = !folded;
@@ -920,7 +955,7 @@ async function add(event) {
 		// The file's record says what stays in the workbook. Kept out of the
 		// origin, so a note added later does not mark the schedule changed.
 		const origin = await originOf(definition);
-		const saved = await send(path, "POST", { ...scheduleBody(form, withChosen(knownTakenOut(withSheetLeftOut(definition, currentEdits().length)), asked), addedSheetName(sheetLabel(), viewShowing(Boolean(definition.pivot))?.name || "")), ...(lastSuggested && form.name === lastSuggested ? { autoName: true } : {}), ...origin, ...(hosting().hosted ? { zone: browserZone() } : {}) });
+		const saved = await send(path, "POST", { ...scheduleBody(form, withChosen(knownTakenOut(withSheetLeftOut(definition, currentEdits().length)), asked), addedSheetName(sheetLabel(), viewShowing(Boolean(definition.pivot))?.name || "")), ...(lastSuggested && form.name === lastSuggested ? { autoName: true } : {}), ...origin, ...(hosting().hosted ? { zone: browserZone() } : {}), ...typedNotice() });
 		if (!saved) return;
 		justSaved = saved.id;
 		noteSchedule(`Created the schedule ${saved.name}: ${cadenceText(saved)}${keptText(asked)}`, saved);
@@ -971,6 +1006,7 @@ function checkAddresses(input, show) {
 // syncEmail says how a schedule's file would be emailed, and hides the
 // field where email is not offered.
 function syncEmail() {
+	noticeField(editing, schedules);
 	const server = mailServer();
 	const offered = !server.unavailable && !editing;
 	for (const element of [elements.scheduleEmailTo?.parentElement, elements.scheduleOnlyWithRows?.parentElement, elements.scheduleIntro?.parentElement, elements.scheduleEmailHint, elements.mailSettingsButton]) {
@@ -1005,6 +1041,7 @@ function resetForm() {
 	// A pivot is sent as Excel by default: laid out as it is shown, with its
 	// chart beside it, which no other file type keeps.
 	if (state.pivotResult && pivotActive()) elements.scheduleFormat.value = "xlsx";
+	noticeField(editing, schedules);
 }
 
 // opener is what had the keyboard when the dialog opened, for it to go back to.
@@ -1103,6 +1140,7 @@ async function open({ atForm = false } = {}) {
 	await loadMailServer();
 	syncEmail();
 	elements.scheduledExportsDialog.showModal();
+	watchList();
 	const suggested = elements.scheduleName.value;
 	try {
 		if (!hosting().hosted) await loadSignInStart();
@@ -1251,26 +1289,43 @@ export async function restrictInSchedules(source, keys, nameOf, toast, onTaken) 
 	toast(`Restricted ${nameOf(keys[0])}, but ${still.charAt(0).toLowerCase()}${still.slice(1)}.`, { label: "Take it out", run: () => onTaken(parts) });
 }
 
+// putColumnBack asks, then has parts of a schedule send a column again.
+async function putColumnBack(schedule, parts, column) {
+	const label = columnName(column.column, column.source);
+	if (!await askedAboutPuttingBack(parts, [label])) return;
+	const keys = [column.column, ...builtFromAcross(column.source, column.column).map((each) => each.key)];
+	const { back } = await putBack(parts, column.source, column.column, builtFromAcross, (key) => dimensionLabel(state.availableColumns, key));
+	const done = backText(back, column.source, keys, (key) => namedIn(parts[0].leftOut.request, columnName)(key, column.source));
+	if (back.length) noteSchedule(`Put back in the schedule: ${done.replace(" again, from the next run.", "")}`, schedule);
+	await refresh();
+	setStatus(done || `${schedule.name} could not be put back: it would send a column that is still restricted.`, !back.length);
+	focusRowAction(schedule.id, "Edit");
+}
+
 // leftOutNotes are the card's lines on what a restriction holds back, with Put
-// it back for a column no longer restricted.
+// it back for a column no longer restricted, and for all its sheets at once
+// when several lack it.
 function leftOutNotes(schedule) {
+	const offered = new Set();
 	return leftOutLines(schedule, columnName).map(({ text, part, column }) => {
 		const note = document.createElement("span");
 		note.className = "detail schedule-changed";
 		note.textContent = text;
 		if (!column) return note;
 		const label = columnName(column.column, column.source);
-		const button = rowAction("Put it back", `Send ${label} again from the next run of ${schedule.name}`, async () => {
-			const keys = [column.column, ...builtFromAcross(column.source, column.column).map((each) => each.key)];
-			const { back } = await putBack([part], column.source, column.column, builtFromAcross, (key) => dimensionLabel(state.availableColumns, key));
-			const done = backText(back, column.source, keys, (key) => namedIn(part.leftOut.request, columnName)(key, column.source));
-			if (back.length) noteSchedule(`Put back in the schedule: ${done.replace(" again, from the next run.", "")}`, schedule);
-			await refresh();
-			setStatus(done || `${schedule.name} could not be put back: it would send a column that is still restricted.`, !back.length);
-			focusRowAction(schedule.id, "Edit");
-		}, schedule.name);
-		button.classList.add("schedule-changed-update");
-		note.append(" ", button);
+		const same = (each) => each.column === column.column && each.source === column.source;
+		const button = (name, title, parts) => {
+			const made = rowAction(name, title, () => putColumnBack(schedule, parts, column), schedule.name);
+			made.classList.add("schedule-changed-update");
+			note.append(" ", made);
+		};
+		button("Put it back", `Send ${label} again from the next run of ${schedule.name}`, [part]);
+		const all = leftOutParts(schedule).filter((each) => each.lifted.some(same)).map((each) => each.part);
+		const key = `${column.source}\u001f${column.column}`;
+		if (all.length > 1 && !offered.has(key)) {
+			offered.add(key);
+			button(`Put it back on all ${all.length} sheets`, `Send ${label} again from every sheet of ${schedule.name} that leaves it out`, all);
+		}
 		return note;
 	});
 }
@@ -1295,11 +1350,21 @@ export async function registerScheduledExportEvents() {
 		if (target && (!active || active === document.body || elements.scheduledExportsDialog.contains(active))) target.focus();
 		opener = null;
 	});
-	elements.scheduledExportsDialog.addEventListener("close", () => clearTimeout(poll));
+	elements.scheduledExportsDialog.addEventListener("close", () => {
+		clearTimeout(poll);
+		clearTimeout(listedTimer);
+	});
 	elements.scheduleAnother?.addEventListener("click", scheduleAnother);
 	elements.scheduleEvery.addEventListener("change", syncForm);
 	elements.scheduleEvery.addEventListener("change", renameForCadence);
 	elements.scheduleFormat.addEventListener("change", syncForm);
+	elements.scheduleHideSmall?.addEventListener("click", async () => {
+		await whileBusy(elements.scheduleHideSmall, async () => { await hideSmallGroups(); });
+		syncForm();
+		render();
+		setStatus(state.pivot?.hideBelow ? "Small groups are hidden in the pivot now, and in what is scheduled from it. A schedule already saved keeps what it had until you choose Use this pivot on it." : "");
+		keepFocus(elements.scheduleName);
+	});
 	elements.scheduleForm.addEventListener("submit", add);
 	elements.scheduleAdd.addEventListener("click", (event) => {
 		if (formReached() || editing) return;

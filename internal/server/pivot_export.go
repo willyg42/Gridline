@@ -82,6 +82,9 @@ func validatePivotExport(provider any, spec *model.PivotSpec) error {
 // without PivotExporter (the demo): it holds at most the largest pivot grid in
 // memory and reports the export as cut short beyond that.
 func (app application) openPivotExport(ctx context.Context, provider any, spec model.PivotSpec, limit int64) (model.ExportStream, error) {
+	if spec.HideSmall != nil {
+		return app.openSmallGroupsExport(ctx, spec, limit)
+	}
 	if exporter, ok := provider.(model.PivotExporter); ok {
 		return exporter.OpenPivotExport(ctx, spec, limit)
 	}
@@ -93,6 +96,11 @@ func (app application) openPivotExport(ctx context.Context, provider any, spec m
 	if err != nil {
 		return nil, err
 	}
+	return pivotResultStream(result), nil
+}
+
+// pivotResultStream gives a pivot's cells as an export's lines.
+func pivotResultStream(result model.PivotResult) *model.SliceExportStream {
 	leaf := result.Leaf
 	header := make([]model.ExportColumn, len(leaf.Columns))
 	for index, column := range leaf.Columns {
@@ -106,7 +114,7 @@ func (app application) openPivotExport(ctx context.Context, provider any, spec m
 		}
 		rows = append(rows, row)
 	}
-	return &model.SliceExportStream{Header: header, Rows: rows, Cut: leaf.Truncated, QueryText: leaf.QueryID, Others: result.OtherGroups, Tied: result.TiedPastLimit, GroupOthers: result.GroupOthers}, nil
+	return &model.SliceExportStream{Header: header, Rows: rows, Cut: leaf.Truncated, QueryText: leaf.QueryID, Others: result.OtherGroups, Tied: result.TiedPastLimit, GroupOthers: result.GroupOthers}
 }
 
 var errExportUnsupported = errors.New("export is not enabled for this data provider")
@@ -256,7 +264,14 @@ func (app application) openPivotLines(ctx context.Context, provider any, ticket 
 		return nil, nil, err
 	}
 	source := stream
-	if ruled {
+	if ruled && spec.HideSmall != nil {
+		// Read for its every row, as its totals are: its values for some rows
+		// less those for all would give away what it hides.
+		if err := readCompared(nil); err != nil {
+			source.Close()
+			return nil, nil, err
+		}
+	} else if ruled {
 		var kept []model.Filter
 		if stream, kept, err = keptRowsFilters(ctx, stream, spec, *ticket.PivotOptions.Compare); err == nil {
 			err = readCompared(kept)
@@ -301,7 +316,11 @@ func (app application) openPivotLines(ctx context.Context, provider any, ticket 
 		}
 		rowFields = spec.Rows[:depth]
 	}
-	return &otherCounting{ExportStream: withValueColumns(stream, ticket.PivotOptions.Values, ticket.PivotOptions.Summaries(spec), flagsOf(ticket, append(append([]string(nil), rowFields...), spec.Columns...))), cells: cells, kept: ruledItems(ticket), leftOut: leftOut}, notes, nil
+	var hidden *model.PivotHidden
+	if spec.HideSmall != nil {
+		hidden = &model.PivotHidden{Below: spec.HideSmall.Below}
+	}
+	return &otherCounting{hidden: hidden, ExportStream: withValueColumns(stream, ticket.PivotOptions.Values, ticket.PivotOptions.Summaries(spec), flagsOf(ticket, append(append([]string(nil), rowFields...), spec.Columns...))), cells: cells, kept: ruledItems(ticket), leftOut: leftOut}, notes, nil
 }
 
 // otherCounting keeps, through the streams that rename and add value
@@ -309,16 +328,26 @@ func (app application) openPivotLines(ctx context.Context, provider any, ticket 
 type otherCounting struct {
 	model.ExportStream
 	cells model.ExportStream
-	// kept counts the rows a Top N or value filter keeps, as they are read.
-	kept *keptItems
+	// kept counts the rows a Top N or value filter keeps, as they are read,
+	// and hidden the values of small groups that are not written.
+	kept   *keptItems
+	hidden *model.PivotHidden
 	// leftOut finds what the compared table has and these lines do not.
 	leftOut *comparedLeftOut
 }
+
+// HiddenValues is how many of the values read are hidden.
+func (stream *otherCounting) HiddenValues() *model.PivotHidden { return stream.hidden }
 
 func (stream *otherCounting) Next() ([]any, bool, error) {
 	row, ok, err := stream.ExportStream.Next()
 	if ok && err == nil {
 		stream.kept.add(row)
+		if stream.hidden != nil {
+			for _, value := range row {
+				stream.hidden.Add(value)
+			}
+		}
 	}
 	return row, ok, err
 }
@@ -599,6 +628,9 @@ func (export *valueColumnsExport) Next() ([]any, bool, error) {
 		number, numberOK := numericValue(summaries[value.Measure])
 		other, otherOK := numericValue(summaries[value.CompareTo])
 		export.row[at] = model.ShownValue(value.Kind, number, other, numberOK, otherOK)
+		if mark, hidden := hiddenOf(summaries[value.Measure], summaries[value.CompareTo]); hidden {
+			export.row[at] = mark
+		}
 		at++
 		if export.flags != nil && value.Flag != nil {
 			mark := ""
