@@ -59,7 +59,7 @@ export function reportRuleNotes(report, now) {
 	}
 	for (const table of report?.tables || []) {
 		const current = now(table);
-		if (table.hidesSmallGroups || current?.hidesSmallGroups) notes.push(`A pivot of ${table.sheet} hides small groups: from this sheet only totals of all its rows are shown; its cells, lookups, lists and totals by a condition read hidden.`);
+		if (table.hidesSmallGroups || current?.hidesSmallGroups) notes.push(`A pivot of ${table.sheet} hides small groups: from this sheet only totals of all its rows and figures that pivot itself shows are given; its cells, lookups, lists and other totals by a condition read hidden.`);
 		if (!current) continue;
 		const definitions = (columns) => new Map((columns || []).map((column) => [column.key, JSON.stringify([column.expression, column.ranges || null])]));
 		const before = definitions(table.calculatedColumns);

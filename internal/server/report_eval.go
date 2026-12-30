@@ -58,13 +58,20 @@ type reportRun struct {
 	// pages reads list formulas' rows, and readPivot the pivots.
 	pages     model.TableProvider
 	readPivot pivotReader
-	plan      *sheetPlan
-	values    map[reportPlace]any
-	working   map[reportPlace]bool
-	answers   map[string]model.Totals
-	lists     map[string]listRead
-	types     map[string]map[string]string
-	pivots    map[string]*reportPivotRun
+	// readFigure reads a figure out of a pivot that hides small groups
+	// (shown_figures.go), and found holds what lookups answered.
+	readFigure figureReader
+	found      map[string]model.LookupResult
+	// why is why the cell being worked out is hidden, and whys that of each.
+	why     string
+	whys    map[reportPlace]string
+	plan    *sheetPlan
+	values  map[reportPlace]any
+	working map[reportPlace]bool
+	answers map[string]model.Totals
+	lists   map[string]listRead
+	types   map[string]map[string]string
+	pivots  map[string]*reportPivotRun
 	// placed are the lists spilled, spills the cells they fill, and cuts those
 	// of lists cut to their first rows, named in cutLists.
 	placed      map[reportPlace]*placedList
@@ -92,11 +99,11 @@ type spilled struct {
 
 // workOut works out every filled cell of the plan.
 func workOut(ctx context.Context, provider model.TotalsProvider, plan *sheetPlan) (*reportRun, error) {
-	return workOutWith(ctx, provider, plan, nil)
+	return workOutWith(ctx, provider, plan, nil, nil)
 }
 
-func workOutWith(ctx context.Context, provider model.TotalsProvider, plan *sheetPlan, readPivot pivotReader) (*reportRun, error) {
-	run := &reportRun{ctx: ctx, provider: provider, readPivot: readPivot, plan: plan, values: map[reportPlace]any{}, working: map[reportPlace]bool{}, answers: map[string]model.Totals{},
+func workOutWith(ctx context.Context, provider model.TotalsProvider, plan *sheetPlan, readPivot pivotReader, readFigure figureReader) (*reportRun, error) {
+	run := &reportRun{ctx: protectingOnce(ctx), readFigure: readFigure, found: map[string]model.LookupResult{}, whys: map[reportPlace]string{}, provider: provider, readPivot: readPivot, plan: plan, values: map[reportPlace]any{}, working: map[reportPlace]bool{}, answers: map[string]model.Totals{},
 		lists: map[string]listRead{}, types: map[string]map[string]string{}, pivots: map[string]*reportPivotRun{}, placed: map[reportPlace]*placedList{}, spills: map[reportPlace]spilled{}}
 	run.pages, _ = provider.(model.TableProvider)
 	for _, place := range plan.lists {
@@ -147,7 +154,13 @@ func (run *reportRun) cell(place reportPlace) any {
 		return reportError("#CYCLE!")
 	}
 	run.working[place] = true
+	outer := run.why
+	run.why = ""
 	value := run.eval(run.plan.formulas[place])
+	if withheld, ok := value.(reportRestricted); ok && withheld.hidden {
+		run.whys[place] = firstNonEmpty(run.why, "it is worked out from a hidden figure")
+	}
+	run.why = outer
 	if run.failed != nil && run.failedPlace == (reportPlace{}) {
 		run.failedPlace = place
 	}
@@ -453,6 +466,8 @@ func (run *reportRun) eval(node *reportExpr) any {
 		return run.aggregate(node)
 	case placeFunctions[node.Op]:
 		return run.place(node)
+	case lookupReportFunctions[node.Op]:
+		return run.lookup(node)
 	case conditionalReportFunctions[node.Op]:
 		return run.conditional(node)
 	}
@@ -806,15 +821,26 @@ func (run *reportRun) conditional(node *reportExpr) any {
 			return reportRestricted{}
 		}
 	}
-	if table.HidesSmallGroups {
-		run.hidden = appendNew(run.hidden, []string{table.Sheet})
-		return reportRestricted{hidden: true}
-	}
 	var bad any
 	for at, condition := range parts.conditions {
 		criterion := run.eval(condition[1])
 		bad = spoiled(bad, criterion)
 		request.When = append(request.When, model.TotalsCondition{Column: columns[at+1], Criterion: textOf(criterion)})
+	}
+	if table.hideLimit() > 0 {
+		// Only what the pivot itself shows. A criterion that is an error or
+		// withheld still leaves the figure hidden rather than say which.
+		if bad != nil {
+			return run.hide(table)
+		}
+		ask := figureAsk{Measure: parts.measure}
+		if parts.measure != "count" {
+			ask.Column = sumKey
+		}
+		for _, condition := range request.When {
+			ask.Where = append(ask.Where, figureWhere{condition.Column, condition.Criterion})
+		}
+		return run.figure(table, ask)
 	}
 	if bad != nil {
 		return bad

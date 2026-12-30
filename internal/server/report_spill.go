@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -37,6 +38,7 @@ func (table reportTable) hideLimit() int64 {
 }
 
 func (run *reportRun) hide(table reportTable) any {
+	run.why = firstNonEmpty(run.why, "it is of some of the table's rows, which the pivot does not show")
 	run.hidden = appendNew(run.hidden, []string{table.Sheet})
 	return reportRestricted{hidden: true}
 }
@@ -47,6 +49,31 @@ func tooSmall(table reportTable, totals model.Totals) bool {
 	limit := table.hideLimit()
 	return limit > 0 && totals.Rows < limit
 }
+
+// figureReader reads a figure out of the pivot that hides small groups, or
+// says why it is not one the pivot shows.
+type figureReader func(context.Context, []hidingPivot, model.QuerySpec, int, figureAsk) (float64, string, error)
+
+// figure is a figure of a table that hides small groups: what its pivot shows,
+// or hidden.
+func (run *reportRun) figure(table reportTable, ask figureAsk) any {
+	if run.readFigure == nil {
+		return run.hide(table)
+	}
+	value, reason, err := run.readFigure(run.ctx, table.HidingPivots, table.spec(), int(table.hideLimit()), ask)
+	if err != nil {
+		run.failed = err
+		return reportError("#REF!")
+	}
+	if reason != "" {
+		run.why = reason
+		return run.hide(table)
+	}
+	return value
+}
+
+// shownPlaces are the places (shares of the way up a column) a pivot can show.
+var shownPlaces = map[float64]string{0.25: "p25", 0.5: "median", 0.75: "p75", 0.9: "p90"}
 
 // reached answers restricted when a column of the table may not be read.
 func (run *reportRun) reached(table reportTable, columns []string) any {
@@ -497,9 +524,15 @@ func (run *reportRun) place(node *reportExpr) any {
 		if bad := run.reached(table, []string{key}); bad != nil {
 			return bad
 		}
-		// Where small groups are hidden, only the places a pivot offers.
-		if table.hideLimit() > 0 && (nth != nil || share != 0.25 && share != 0.5 && share != 0.75) {
-			return run.hide(table)
+		// Where small groups are hidden, a quartile of all the rows is given as
+		// a total is, and another place only where the pivot shows it.
+		if table.hideLimit() > 0 {
+			if nth != nil || shownPlaces[share] == "" {
+				return run.hide(table)
+			}
+			if share == 0.9 {
+				return run.figure(table, figureAsk{Measure: shownPlaces[share], Column: key})
+			}
 		}
 		request := model.TotalsRequest{Columns: []string{key}}
 		if nth != nil {
@@ -523,6 +556,9 @@ func (run *reportRun) place(node *reportExpr) any {
 		}
 		return *value
 	}
+	if isListCall(args[0]) {
+		return run.placeOfList(args[0], share, nth)
+	}
 	var values []any
 	over := args[:1]
 	if name == "MEDIAN" {
@@ -538,7 +574,11 @@ func (run *reportRun) place(node *reportExpr) any {
 	if spoil != nil {
 		return spoil
 	}
-	numbers := numbersAmong(values)
+	return placeAmong(numbersAmong(values), share, nth)
+}
+
+// placeAmong is the number at a place among numbers, sorted.
+func placeAmong(numbers []float64, share float64, nth *model.NthNumber) any {
 	switch {
 	case len(numbers) == 0:
 		return reportError("#NUM!")
@@ -550,6 +590,79 @@ func (run *reportRun) place(node *reportExpr) any {
 		return numbers[len(numbers)-int(nth.Count)]
 	}
 	return numbers[nth.Count-1]
+}
+
+// placeOfList is the median, a percentile or the Nth number of one column of a
+// list, such as MEDIAN(FILTER(...)): of every row it lists.
+func (run *reportRun) placeOfList(node *reportExpr, share float64, nth *model.NthNumber) any {
+	spec, bad := run.listOfFormula(node, nil)
+	if bad != nil {
+		return bad
+	}
+	if len(spec.columns) != 1 {
+		return reportError("#VALUE!")
+	}
+	whole := !spec.unique && spec.take == 0
+	if spec.table.hideLimit() > 0 {
+		ask := figureAsk{Measure: shownPlaces[share], Column: spec.columns[0]}
+		if nth != nil || !whole || ask.Measure == "" {
+			return run.hide(spec.table)
+		}
+		for _, group := range spec.groups {
+			// A choice of several, or a comparison, is no group of a pivot.
+			value, ok := "", false
+			if len(group) == 1 && group[0].operator == "equals" {
+				value, ok = group[0].value.(string)
+			}
+			if !ok {
+				run.why = figureCriterion
+				return run.hide(spec.table)
+			}
+			ask.Where = append(ask.Where, figureWhere{group[0].column, "=" + value})
+		}
+		if len(ask.Where) > 0 || share == 0.9 {
+			return run.figure(spec.table, ask)
+		}
+	}
+	if !whole {
+		_, values, _, bad := run.listFigure(node)
+		if bad != nil {
+			return bad
+		}
+		return placeAmong(numbersAmong(values), share, nth)
+	}
+	query, err := spec.query()
+	if err != nil {
+		return reportError("#VALUE!")
+	}
+	request := model.TotalsRequest{Columns: spec.columns}
+	if nth != nil {
+		request.Nth = nth
+	} else {
+		request.Percentiles = []float64{share}
+	}
+	totals, bad := run.ask(query, request)
+	if bad != nil {
+		return bad
+	}
+	value := totals.NthNumber
+	if nth == nil && len(totals.Percentiles) > 0 {
+		value = totals.Percentiles[0]
+	}
+	if nth == nil && tooSmall(spec.table, totals) {
+		return run.hide(spec.table)
+	}
+	if value != nil {
+		return *value
+	}
+	if nth == nil && totals.Rows == 0 {
+		empty := emptyList(spec)
+		if failed, ok := empty.(reportError); ok {
+			return failed
+		}
+		return placeAmong(numbersAmong([]any{empty}), share, nth)
+	}
+	return reportError("#NUM!")
 }
 
 // distinctArgument is the range of COUNTA(UNIQUE(range)) or COUNTUNIQUE(range),

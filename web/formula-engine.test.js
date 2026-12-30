@@ -209,9 +209,9 @@ test("whole-column COUNTIF, SUMIF and AVERAGEIF ask the resolver with the criter
 	assert.equal(evaluateFormulaExpression('=SUMIF(C:C, ">5", E:E)', { conditional }), 100);
 	assert.equal(evaluateFormulaExpression('=AVERAGEIF(C:C, "West", E:E)', { conditional }), 25);
 	assert.deepEqual(asked, [
-		{ conditions: [{ column: "C", criterion: "West" }], sum: "C" },
-		{ conditions: [{ column: "C", criterion: ">5" }], sum: "E" },
-		{ conditions: [{ column: "C", criterion: "West" }], sum: "E" },
+		{ measure: "count", conditions: [{ column: "C", criterion: "West" }], sum: "C" },
+		{ measure: "sum", conditions: [{ column: "C", criterion: ">5" }], sum: "E" },
+		{ measure: "average", conditions: [{ column: "C", criterion: "West" }], sum: "E" },
 	]);
 	assert.equal(evaluateFormulaExpression('=SUMIF(C:C, "West", E1:E5)', { conditional, range: () => [1] }), "#VALUE!", "a whole column with a loaded range");
 	assert.equal(evaluateFormulaExpression('=SUMIF(C:D, "West", E:E)', { conditional }), "#VALUE!", "one column each");
@@ -240,7 +240,7 @@ test("whole-column COUNTIFS and SUMIFS ask the resolver with every condition", (
 	assert.equal(evaluateFormulaExpression('=COUNTIFS(C:C, "West", H:H, ">2")', { conditional }), 6);
 	assert.equal(evaluateFormulaExpression('=SUMIFS(E:E, C:C, "West", H:H, "Open")', { conditional }), 90);
 	assert.equal(evaluateFormulaExpression('=AVERAGEIFS(E:E, C:C, "West", H:H, "Open")', { conditional }), 30);
-	assert.deepEqual(asked[1], { conditions: [{ column: "C", criterion: "West" }, { column: "H", criterion: "Open" }], sum: "E" });
+	assert.deepEqual(asked[1], { measure: "sum", conditions: [{ column: "C", criterion: "West" }, { column: "H", criterion: "Open" }], sum: "E" });
 	assert.equal(evaluateFormulaExpression('=SUMIFS(E:E, C1:C5, "West")', { conditional, range: () => [1] }), "#VALUE!", "whole columns with a loaded range");
 	// Loaded cells handed back are matched by the formula itself.
 	const loaded = () => ({ cells: [["West", "East", "West"], ["Open", "Open", "Shut"]], sums: [1, 2, 4] });
@@ -473,7 +473,7 @@ test("a conditional aggregate over another sheet's whole columns asks for that s
 		reference: () => "West",
 	};
 	assert.equal(evaluateFormulaExpression("=SUMIFS('Worksheet 1'!E:E, 'Worksheet 1'!C:C, A2)", resolvers), 42);
-	assert.deepEqual(asked[0], { conditions: [{ column: "C", criterion: "West" }], sum: "E", sheet: "id:Worksheet 1" });
+	assert.deepEqual(asked[0], { measure: "sum", conditions: [{ column: "C", criterion: "West" }], sum: "E", sheet: "id:Worksheet 1" });
 	assert.equal(evaluateFormulaExpression("=COUNTIFS(Orders!C:C, \"West\")", resolvers), 3);
 	assert.equal(evaluateFormulaExpression("=SUMIFS(Orders!E:E, C:C, \"West\")", { ...resolvers, columns: () => [] }), "#VALUE!", "ranges on two sheets are not one table");
 	// SUM and the other whole-column aggregates total another table where it lives too.
@@ -736,7 +736,7 @@ test("columns multiplied together over whole columns are one total asked where t
 	assert.deepEqual(asked[0], { conditions: [], sum: "E", want: { times: ["F"] } });
 	assert.equal(asked[3].sheet, "Worksheet 1");
 	assert.equal(value('=SUMPRODUCT((C:C="West")*E:E*F:F)'), 70);
-	assert.deepEqual(asked.at(-1), { conditions: [{ column: "C", criterion: "=West" }], sum: "E", want: { times: ["F"] } });
+	assert.deepEqual(asked.at(-1), { measure: "sum", conditions: [{ column: "C", criterion: "=West" }], sum: "E", want: { times: ["F"] } });
 	// What is not worked out goes into the cell with a reason, not refused as a bad formula.
 	for (const formula of ["=SUM(E:E-F:F)", "=SUM(E:E*2)", "=SUM(E:E*F:F+1)", "=SUM(E2:E9*F2:F9)", "=E:E*2"]) assert.equal(value(formula), "#VALUE!", formula);
 	assert.match(reasons[0], /calculation over whole columns or ranges/);

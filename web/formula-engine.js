@@ -511,6 +511,7 @@ function formatISODate(year, month, day) {
 			const sheet = ranges[0].sheet;
 			if (ranges.some((range) => range.sheet !== sheet)) throw new Error("#VALUE!");
 			const totals = resolvers.conditional({
+				measure,
 				conditions: conditions.map((condition) => ({ column: condition.range.wholeColumns.start, criterion: String(condition.criterion ?? "") })),
 				sum: (values ?? conditions[0].range).wholeColumns.start,
 				...(times.length ? { want: { times } } : {}),

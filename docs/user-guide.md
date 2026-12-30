@@ -990,7 +990,8 @@ are exact. To take only the rows that meet a condition, give one of them
 `=MEDIAN(IF(C:C="West", E:E))` are the same, over every row of the table (blank
 cells are left out). So are PERCENTILE, QUARTILE, LARGE, SMALL, STDEV and VAR.
 A table whose pivot hides small groups refuses these from another sheet, as it
-does any figure of some of its rows. `STDEV.S` and `VAR.S` (or `STDEV` and `VAR`) give the standard
+does any figure of some of its rows, unless that pivot shows the same figure
+(see *Hiding small groups*). `STDEV.S` and `VAR.S` (or `STDEV` and `VAR`) give the standard
 deviation and variance of a sample, `STDEV.P` and `VAR.P` those of a whole
 population, and `COUNTA` counts the cells that are not blank, text included.
 They too take whole columns and long ranges, here or on another worksheet, and
@@ -1648,6 +1649,20 @@ condition or is combined across time by date; count rows for those.
   average or extreme (`SUMPRODUCT` too), `SUBTOTAL` under a filter, and lists
   that filter, take the first rows or show a figure. A large group reads
   hidden too: a total of all but a few rows would give the few away.
+- One exception: **a figure the hiding pivot itself shows**. A conditional
+  count, sum, average, smallest or largest, or the median or a percentile of
+  a `FILTER` (25th, 75th or 90th), reads as the pivot's own figure when all of
+  this holds: the conditions are plain equals on the pivot's row fields (from
+  the first one) and, if at all, all of its column fields; the pivot has that
+  summary of that column as a plain value (a count of a group it shows needs no
+  count value, where groups are counted by rows); it shows the group after
+  hiding, and the sheet and pivot keep the same rows (same search, filters and
+  calculated columns, no Top N, value filter or left-out partial period). The
+  cell says why when it stays hidden. If two differently built pivots of one
+  table hide small groups, none of their figures are given.
+- This protects what one pivot hides from formulas over the same table. It does
+  not stop someone working a figure out by subtracting between different pivots,
+  filters or runs on different days.
 - The server does the hiding: a hidden figure is not sent to the browser, a
   chart, a highlight, a file or an email. The banner, the file's record and the
   email say the rule and how many values it hid. A schedule made from the pivot
@@ -2571,9 +2586,16 @@ desktop app, after **File › Save**, it autosaves to that file.
     the sheet's own cells and ranges; `SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`,
     `COUNTA` and `ROWS`; `MEDIAN`, `PERCENTILE`, `QUARTILE`, `LARGE` and
     `SMALL`; `COUNTIF`, `SUMIF`, `AVERAGEIF`, `COUNTIFS`, `SUMIFS`,
-    `AVERAGEIFS`, `MAXIFS`, `MINIFS` over whole columns of one table; `IF`,
+    `AVERAGEIFS`, `MAXIFS`, `MINIFS` over whole columns of one table;
+    `XLOOKUP`, `VLOOKUP`, `MATCH`, `XMATCH` and `INDEX` with `MATCH` over a
+    table's whole columns; `MEDIAN` or `PERCENTILE` of `FILTER` or `IF`; `IF`,
     `IFERROR`, `AND`, `OR`, `NOT`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`, `ABS`,
     `INT` and `CONCAT`.
+  - Lookups find the first exact match in the table sheet's order, custom sort
+    orders included, over every row. Approximate or binary matches, searching
+    from the last row, stretches of rows and `INDEX` with a typed row number are
+    refused when you schedule. A position (`MATCH`) on a very large table can be
+    unavailable, and the run then says why.
   - Lists: `UNIQUE`, `SORT`, `SORTBY`, `FILTER`, `TAKE` and `CHOOSECOLS` over a
     table's whole columns spill at each run as they do on the sheet, up to 1,000
     rows and 20 columns, and a formula can read one by its cells or as `C1#`,
@@ -2586,18 +2608,18 @@ desktop app, after **File › Save**, it autosaves to that file.
     labels, or list them with `UNIQUE`.
   - Refused, naming the cells, as soon as the form opens: a pivot's headings,
     labels, ranges, **Other** lines and values shown as a percentage, rank or
-    compared table; other blank sheets; single cells of a table; lookups; other
+    compared table; other blank sheets; single cells of a table; other
     functions; a table worksheet or pivot with typed values or on another
     connection; or a formula that keeps filters it was typed with. At least one
     formula has to read a table or a pivot.
   - A figure that would use a restricted column is refused when scheduling, and
     reads *restricted* in later runs if the column is restricted afterwards
-    (`IFERROR` does not hide that); the email and file name the column. A sheet
-    cannot apply a pivot's **Hide groups under**, so conditional counts, sums
-    and averages of a table whose pivot hides small groups read *hidden*, on the
-    sheet and in the file and email, along with anything worked out from them
-    (see *Hiding small groups* for everything a sheet may not read of it). A
-    figure read from such a pivot is hidden where the pivot hides it.
+    (`IFERROR` does not hide that); the email and file name the column. Where a
+    table's pivot hides small groups, a run gives a figure only when that pivot
+    shows it, as on screen (see *Hiding small groups*); other figures of some of
+    its rows, lookups included, read *hidden*, along with anything worked out
+    from them, and the email says why. A figure read from such a pivot is hidden
+    where the pivot hides it.
     This applies as soon as hiding is turned on, to schedules made before it too. It also says when a
     calculated column the sheet reads has changed; runs use it as it was until
     **Use this sheet**.

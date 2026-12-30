@@ -184,7 +184,52 @@ export function refuseRows(source) {
 	throw new Error("hidden");
 }
 export const hiddenRefusal = "hidden";
-export const hiddenNote = "Hidden: a pivot of the table this reads hides small groups, so another sheet gets only totals of all its rows, not its rows, lookups or totals of some of them";
+export const hiddenNote = "Hidden: a pivot of the table this reads hides small groups, so another sheet gets only totals of all its rows and figures that pivot shows, not its rows, lookups or other totals of some of them";
+
+// The names of the places (shares of the way up a column) a pivot offers.
+const placeNames = { 0.25: "p25", 0.5: "median", 0.75: "p75", 0.9: "p90" };
+
+// figureAsk is the one summary a formula wants, as the server looks for it in
+// the pivot, or null for one no pivot shows.
+function figureAsk(measure, want, column, when) {
+	const name = typeof want === "number" ? placeNames[want] || "" : want ? "" : measure;
+	if (!name) return null;
+	return { measure: name, ...(name === "count" ? {} : { column }), ...(when.length ? { where: when } : {}) };
+}
+
+// The pivots that hide a table's small groups, as report-schedule.js describes
+// them, which registers itself: it imports this module.
+let findHidingPivots = () => [];
+export const registerHidingPivots = (find) => { findHidingPivots = find; };
+
+// shownFigure is the figure of the pivot that hides small groups, read by the
+// server, as the totals a formula reads it from. A figure the pivot does not
+// show throws hidden, with the server's reason.
+function shownFigure(worksheet, table, query, ask, everyRow) {
+	const pivots = findHidingPivots(table.source, table.connection || "");
+	if (!pivots.length) refuseRows(table.source);
+	const below = hideLimit(state.worksheets, table.source);
+	const { source, search, searchColumns, filters, calculatedColumns, unique } = query;
+	const asked = { pivots, query: { source, search, searchColumns, filters, calculatedColumns, unique }, below, ask };
+	const key = JSON.stringify(["shown-figure", table.connection || "", table.asOf || "", asked]);
+	const known = remembered.get(key);
+	if (known?.status === "ready") {
+		const { shown, value, reason } = known.totals;
+		if (!shown) {
+			noteHidden(reason);
+			throw new Error(hiddenRefusal);
+		}
+		return { rows: ask.measure === "count" ? value : null, numbers: 1, sum: value, maximum: value, minimum: value, percentiles: [value] };
+	}
+	if (known) throw sheetError("#VALUE!", { summary: `got no figure from ${worksheet.name}: ${String(known.error || known.reason || "its pivot cannot be read").replace(/[.!?]$/, "")}.`, detail: "Press F2 then Enter to ask again." });
+	return askOnce(key, worksheet, scanFacts(table, everyRow), action, async (client, signal) => {
+		const send = (url, init) => observedFetch(scopedFetchFor(table), url, init, () => readFrom(worksheet.id, everyRow));
+		const response = await send("/api/v1/shown-figure", { method: "POST", headers: { "Content-Type": "application/json" }, signal, body: JSON.stringify(asked) });
+		const answer = await response.json().catch(() => ({}));
+		if (!response.ok) throw new Error(answer.error || "The pivot could not be read");
+		return answer;
+	}, { everyRow });
+}
 
 // The places (shares of the way up a column) a pivot offers over a group.
 const groupPlaces = [0.25, 0.5, 0.75];
@@ -197,8 +242,11 @@ const someRowsWanted = (conditions, rows, want) => Boolean(conditions.length || 
 // that met any, itself or through a cell it reads, is hidden too, as a
 // scheduled report sends it.
 let withheld = 0;
+let withheldWhy = "";
 export const hiddenMet = () => withheld;
-export const noteHidden = () => { withheld += 1; };
+export const noteHidden = (reason = "") => { withheld += 1; withheldWhy = reason; };
+// hiddenNoteText says why the latest figure was withheld.
+export const hiddenNoteText = () => (withheldWhy ? `Hidden: ${withheldWhy}.` : hiddenNote);
 
 // otherSheetConditional answers a conditional aggregate whose columns are on
 // another worksheet: { rows, numbers, sum, maximum, minimum } once Snowflake
@@ -207,10 +255,10 @@ export const noteHidden = () => { withheld += 1; };
 // only those rows, in that worksheet's order, and `through` the last of
 // several columns totalled together. `want` is as in wholeColumnTotals, and
 // `everyRow` leaves that worksheet's search and filters out of it (every-row.js).
-export function otherSheetConditional({ sheet, conditions, sum, through = sum, rows = null, want = null, everyRow = false }) {
+export function otherSheetConditional({ sheet, conditions, sum, through = sum, rows = null, want = null, everyRow = false, measure = "" }) {
 	const { worksheet, table, keys, keyOf, calculated, warehouse } = columnsOf(sheet, "totals a column");
 	const elsewhere = sheet !== state.activeWorksheetId;
-	if (elsewhere && someRowsWanted(conditions, rows, want)) refuseRows(table.source);
+	const narrowed = elsewhere && hidesSmallGroups(state.worksheets, table.source);
 	const when = conditions.map((condition) => ({ column: keyOf(condition.column), criterion: condition.criterion }));
 	const sumKey = keyOf(sum);
 	const sums = keys.slice(keys.indexOf(sumKey), keys.indexOf(keyOf(through)) + 1);
@@ -220,7 +268,12 @@ export function otherSheetConditional({ sheet, conditions, sum, through = sum, r
 	if (isPlace(want) && sums.length > 1) throw oneColumnAtATime();
 	const query = sheetQuery(table, state.worksheets, everyRow);
 	// SUBTOTAL totals the rows a filter or search leaves, which may be one.
-	if (elsewhere && (query.search || query.filters.length || query.unique)) refuseRows(table.source);
+	if (narrowed && (someRowsWanted(conditions, rows, want) || query.search || query.filters.length || query.unique)) {
+		// Only a figure the pivot itself shows.
+		const ask = !rows && sums.length === 1 ? figureAsk(measure, want, sumKey, when) : null;
+		if (!ask) refuseRows(table.source);
+		return shownFigure(worksheet, table, query, ask, everyRow);
+	}
 	// A whole table of fewer rows than the limit is itself a small group.
 	const tooSmall = (totals) => {
 		if (elsewhere && totals.rows < hideLimit(state.worksheets, table.source)) refuseRows(table.source);
@@ -306,7 +359,18 @@ export function otherSheetListTotals(plan, rows = null, wanted = null, want = nu
 	const found = listOfSheet(rows ? plan : { ...plan, sorts: [], take: null });
 	const { worksheet, table, override, columns } = found;
 	// Of only some rows: a filtered list, or the first of one.
-	if (someRowsWanted(plan.groups, rows, want) && hidesSmallGroups(state.worksheets, table.source)) throw new Error(hiddenRefusal);
+	if (someRowsWanted(plan.groups, rows, want) && hidesSmallGroups(state.worksheets, table.source)) {
+		// The median or a percentile of the groups of a pivot, when it shows it.
+		const equal = plan.groups.every((group) => group.length === 1 && group[0].operator === "equals");
+		const ask = !rows && equal && columns.length === 1 && typeof want === "number"
+			? figureAsk("", want, columns[0], plan.groups.map(([filter]) => ({ column: filter.column, criterion: `=${filter.value}` }))) : null;
+		if (!ask) {
+			noteHidden();
+			throw new Error(hiddenRefusal);
+		}
+		const { filters: listed, ...rest } = found.query;
+		return shownFigure(worksheet, table, { ...rest, filters: listed.filter((filter) => !String(filter.group || "").startsWith("list-")), unique: false }, ask, true);
+	}
 	const query = rows ? found.query : unordered(found.query);
 	const key = JSON.stringify(["list-totals", worksheet.id, table.connection || "", table.asOf || "", query, columns, rows, ...(want ? [want] : [])]);
 	wanted?.add(key);

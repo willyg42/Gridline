@@ -293,6 +293,7 @@ func (run *reportRun) pivotData(pivot *reportPivot, at int, asked []string, matc
 			return ""
 		case model.HiddenCell:
 			run.hidden = appendNew(run.hidden, []string{pivot.Sheet})
+			run.why = figureHidden
 			return reportRestricted{hidden: true}
 		case string:
 			return typed

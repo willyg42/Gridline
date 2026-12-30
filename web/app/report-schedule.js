@@ -7,7 +7,7 @@ import { calculatedColumnSpecs } from "./calculated-specs.js";
 import { isBlankSheetSource, placeOf } from "./blank-sheet-model.js";
 import { findWorksheet, isPivotWorksheet } from "./sheet-references.js";
 import { sheetColumnKeys, shownKeys } from "./sheet-cells.js";
-import { hideLimit, hidesSmallGroups, liveTable, sheetQuery } from "./sheet-totals.js";
+import { hideLimit, hidesSmallGroups, registerHidingPivots, liveTable, sheetQuery } from "./sheet-totals.js";
 import { distinctAggregates, pivotRequest } from "./pivot-panel.js";
 import { pivotDataOf } from "./pivot-values.js";
 import { showAsLabel } from "./pivot-draft.js";
@@ -59,7 +59,7 @@ function tableOf(name, cell) {
 		sheet: worksheet.name, id: worksheet.id, source: table.source, columns,
 		...(calculated.length ? { calculatedColumns: calculated } : {}),
 		...(restricted.length ? { restricted } : {}),
-		...(hidesSmallGroups(state.worksheets, table.source) ? { hidesSmallGroups: true, hideBelow: hideLimit(state.worksheets, table.source) } : {}),
+		...(hidesSmallGroups(state.worksheets, table.source) ? { hidesSmallGroups: true, hideBelow: hideLimit(state.worksheets, table.source), hidingPivots: hidingPivots(table.source) } : {}),
 		...(sort && sort !== uniqueRowsColumn ? { sort, direction, ...(thenBy.length ? { thenBy } : {}) } : {}),
 		...(sortOrders.length ? { sortOrders } : {}),
 	};
@@ -94,6 +94,26 @@ function pivotOf(worksheet, cell) {
 		},
 	};
 }
+
+// hidingPivots are the pivots of a table that hide its small groups, as the
+// sheets have them: the server gives a formula a figure one of them shows.
+export function hidingPivots(source, connection = "") {
+	const found = [];
+	for (const worksheet of state.worksheets || []) {
+		const table = connectedTableForWorksheet(worksheet);
+		const pivot = table?.view?.pivot;
+		if (table?.source !== source || (table.connection || "") !== connection || !pivot?.hideBelow || !pivot.measures) continue;
+		const spec = pivotRequest(scopeOf(table.view), { source, calculatedColumns: table.calculatedColumns, worksheets: state.worksheets, pivot, columnLayout: table.columnLayout });
+		const asked = distinctAggregates(pivot.measures.filter((measure) => !measure.from)).map(aggregateKey);
+		// A pivot that leaves partial periods out is not over the rows it says.
+		const partial = leavesOutPartials(pivot);
+		const plain = partial ? [] : [...new Set(pivot.measures.filter((measure) => !measure.from && !showAsLabel(measure)).map((measure) => asked.indexOf(aggregateKey(measure))))].filter((at) => at >= 0);
+		found.push({ spec, plain, ...(partial ? { partial } : {}) });
+	}
+	return found.slice(0, 8);
+}
+
+registerHidingPivots(hidingPivots);
 
 // pivotCells are the single cells of other sheets a formula points at, but for
 // the pivot GETPIVOTDATA names, which it finds by its items.

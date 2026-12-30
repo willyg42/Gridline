@@ -38,7 +38,7 @@ export const startHere = [
 		question: "How do I share figures about people without showing one person's?",
 		steps: [
 			"Build the pivot, then in its panel's Layout tick Hide groups of fewer than 5 rows.",
-			"Small groups show hidden, as do a few other figures where a total would give one away. Files, emails and other sheets’ formulas hide them too.",
+			"Small groups show hidden, as do a few other figures where a total would give one away. Files, emails and other sheets’ formulas hide them too; a formula gets a figure only where the pivot itself shows it.",
 			"It hides figures of this pivot only: anyone with access to the table can still open its rows, and two differently filtered views can be set against each other.",
 		],
 	},

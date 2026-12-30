@@ -437,3 +437,45 @@ test("a grouped summary asks one pivot of the other sheet, and reads hidden wher
 	assert.equal(shown(1, 0), "hidden");
 	assert.equal(asked.length, 1, "nothing of it is asked");
 });
+
+test("where the hiding pivot shows a figure, a formula gets it from the server, and says why where it does not", async (t) => {
+	serveTotals(t);
+	const asked = [];
+	const reading = globalThis.fetch;
+	globalThis.fetch = async (url, init) => {
+		if (!String(url).startsWith("/api/v1/shown-figure")) return reading(url, init);
+		const request = JSON.parse(init.body);
+		asked.push(request);
+		const shownOne = request.ask.where?.[0]?.criterion === "R2";
+		return { ok: true, status: 200, json: async () => (shownOne ? { shown: true, value: 7 } : { shown: false, reason: "the pivot hides that figure" }) };
+	};
+	const { registerHidingPivots } = await import("./sheet-totals.js");
+	registerHidingPivots(() => [{ spec: { source: "DB.S.ORDERS" }, plain: [0] }]);
+	t.after(() => registerHidingPivots(() => []));
+	onScreen({ [`sheet:1${sep}A`]: { expression: '=COUNTIFS(Orders!A:A, "R2")' }, [`sheet:2${sep}A`]: { expression: '=COUNTIFS(Orders!A:A, "R9")' } });
+	state.worksheets[1].objects[0].view.pivot = { hideBelow: 5 };
+	shown(1, 0);
+	shown(2, 0);
+	await wait();
+	assert.equal(shown(1, 0), 7);
+	assert.equal(shown(2, 0), "hidden");
+	assert.match(values.sheetCellNotes(state.formulas[`sheet:2${sep}A`]), /Hidden: the pivot hides that figure\./);
+	assert.deepEqual(asked[0].ask, { measure: "count", where: [{ column: "region", criterion: "R2" }] });
+	assert.deepEqual(asked[0].query.filters, [], "every row, as the formula reads it");
+});
+
+test("a median of a FILTER is the hiding pivot's own, where it shows it", async (t) => {
+	serveTotals(t);
+	const reading = globalThis.fetch;
+	globalThis.fetch = async (url, init) => (String(url).startsWith("/api/v1/shown-figure")
+		? { ok: true, status: 200, json: async () => ({ shown: true, value: 42 }) }
+		: reading(url, init));
+	const { registerHidingPivots } = await import("./sheet-totals.js");
+	registerHidingPivots(() => [{ spec: { source: "DB.S.ORDERS" }, plain: [0] }]);
+	t.after(() => registerHidingPivots(() => []));
+	onScreen({ [`sheet:1${sep}A`]: { expression: '=MEDIAN(FILTER(Orders!B:B, Orders!A:A="R2"))' } });
+	state.worksheets[1].objects[0].view.pivot = { hideBelow: 5 };
+	shown(1, 0);
+	await wait();
+	assert.equal(shown(1, 0), 42);
+});

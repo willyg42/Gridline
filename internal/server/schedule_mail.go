@@ -153,7 +153,15 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 			details += "\nMedians and percentiles are Snowflake's estimates.\n"
 		}
 		if len(run.Report.hidden) > 0 {
-			details += fmt.Sprintf("\nA pivot of %s hides small groups, so figures of its rows or of only some of them read hidden.\n", strings.Join(run.Report.hidden, ", "))
+			details += fmt.Sprintf("\nA pivot of %s hides small groups, so only figures that pivot itself shows, and totals of all rows, are given; others read hidden.\n", strings.Join(run.Report.hidden, ", "))
+			// The first few say why; the file's record has each.
+			for at, why := range run.Report.whys {
+				if at == 10 {
+					details += fmt.Sprintf("and %d more hidden cells\n", len(run.Report.whys)-at)
+					break
+				}
+				details += why + "\n"
+			}
 		}
 		message.Tables = append(message.Tables, table)
 	} else {
