@@ -302,13 +302,61 @@ export function dataEndsText(fields, spans, today) {
 		let names;
 		if (missing.length > 3) names = `the ${missing.length} ${plural} after it`;
 		else {
-			const sameYear = missing.every((each) => each.slice(0, 4) === lastDay.slice(0, 4));
-			const named = missing.map((each) => (bucket === "month" && sameYear ? monthNames[Number(each.slice(5, 7)) - 1] : periodName(each, bucket)));
-			names = named.length > 1 ? `${named.slice(0, -1).join(", ")} or ${named.at(-1)}` : named[0];
+			names = periodList(missing, bucket);
 		}
 		return `Data ends ${shortDate(lastDay, true)}: there is no data for ${names}`;
 	}
 	return "";
+}
+
+// periodList names some periods: "Nov or Dec 2026", the year said once when
+// they share it, and each with its own when they do not.
+function periodList(starts, bucket) {
+	const year = starts[0].slice(0, 4);
+	const once = bucket === "month" && starts.every((each) => each.startsWith(year));
+	const named = starts.map((each, at) => (once && at < starts.length - 1 ? monthNames[Number(each.slice(5, 7)) - 1] : periodName(each, bucket)));
+	return named.length > 1 ? `${named.slice(0, -1).join(", ")} or ${named.at(-1)}` : named[0];
+}
+
+// periodGapsText names the whole months or quarters inside a pivot's range that
+// have no rows at all, for the first field grouped by one: "No rows in Mar, Apr
+// or Sep 2026". The range is the whole periods the pivot keeps, or else from
+// the first period it shows to the last. "" when none are missing, or when the
+// pivot may not show every period (a Top N or value filter, or a cut list).
+export function periodGapsText(fields, pivot, result) {
+	const rows = result?.leaf?.rows;
+	if (!rows?.length || result.leaf.truncated || result.truncated || pivot?.rowRule) return "";
+	for (const field of fields || []) {
+		const position = String(field).lastIndexOf("@");
+		const column = String(field).slice(0, position);
+		const bucket = String(field).slice(position + 1).toLowerCase();
+		if (position <= 0 || !["month", "quarter"].includes(bucket)) continue;
+		const present = new Set(rows.map((row) => periodStartOf(String(row[field] ?? ""), bucket)).filter((start) => dateOf(start) !== null));
+		if (!present.size) return "";
+		const starts = [...present].sort();
+		const kept = result.wholePeriods?.kept?.find((range) => range.column === column);
+		const first = kept?.first ? periodStartOf(String(kept.first), bucket) : starts[0];
+		const last = kept?.last ? periodStartOf(String(kept.last), bucket) : starts.at(-1);
+		const missing = [];
+		for (let start = first; start <= last && missing.length < 1000; start = iso(dateOf(periodBounds(start, bucket).last) + dayMs)) {
+			if (!present.has(start)) missing.push(start);
+		}
+		if (!missing.length) return "";
+		if (missing.length > 6) return `No rows in ${missing.length} of the ${periodNames[bucket]}s from ${periodName(first, bucket)} to ${periodName(last, bucket)}`;
+		return `No rows in ${periodList(missing, bucket)}`;
+	}
+	return "";
+}
+
+// endSpans are the dates that say where the data ends: the table's own, or,
+// for a filtered pivot no whole read has been made of, those of its rows under
+// its date filters alone, where no date filter may have cut the end off.
+export function endSpans(result, key) {
+	const table = tableSpans(result, key);
+	if (table.length || !result?.filtered) return table;
+	const lowerOnly = ["after", "on_or_after", "is_not_blank"];
+	return (result.wholePeriods?.dataSpans || coveredSpans(result))
+		.filter((span) => span?.column && !(result.conditions || []).some((filter) => filter.column === span.column && !lowerOnly.includes(filter.operator)));
 }
 
 // relativePeriods is the period each relative condition counts in.

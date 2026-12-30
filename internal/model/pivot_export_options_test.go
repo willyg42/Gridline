@@ -151,8 +151,8 @@ func TestAFlagMarksAValueAsThePivotDoes(t *testing.T) {
 		value, base float64
 		want        string
 	}{
-		{"a miss beyond the band", "percentOfValue", 90, 100, "U"},
-		{"a beat beyond the band", "percentOfValue", 105, 100, "F"},
+		{"a miss beyond the band", "percentOfValue", 90, 100, "worse"},
+		{"a beat beyond the band", "percentOfValue", 105, 100, "better"},
 		{"within ±1% is on plan", "percentOfValue", 99.5, 100, ""},
 		{"no change", "diffFromValue", 100, 100, ""},
 		{"no base", "percentDiffFromValue", 5, 0, ""},
@@ -163,7 +163,7 @@ func TestAFlagMarksAValueAsThePivotDoes(t *testing.T) {
 		}
 	}
 	cost := PivotExportFlag{Direction: "lower"}
-	if cost.Mark("diffFromValue", 90, 100) != "F" || cost.Mark("diffFromValue", 110, 100) != "U" {
+	if cost.Mark("diffFromValue", 90, 100) != "better" || cost.Mark("diffFromValue", 110, 100) != "worse" {
 		t.Error("lower is better: under budget is favourable")
 	}
 	// 99.96% reads 100.0% at one decimal: on target, no mark.

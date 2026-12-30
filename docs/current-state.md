@@ -7,7 +7,7 @@ What works today and where its limits are. Update it in the pull request that ch
 - Each scheduled export keeps a run log of its latest 10 runs, listed in Query
   history beside the session's own reads of the table.
 - Pivot variances have an on-plan tolerance band, and a partial period compared
-  with another value is shown without an F or U mark.
+  with another value is shown without a better or worse mark.
 - Export records name the warehouse user and role (read once per connection
   with CURRENT_USER() and CURRENT_ROLE()) and a compared table's query ID.
 - Excel pivot exports and pack sheets are laid out as the pivot is shown, with
@@ -124,7 +124,7 @@ What works today and where its limits are. Update it in the pull request that ch
 
 - Pivot field search (`openPivotPanel` in `web/app/pivot-panel.js`) is cleared each time the panel opens.
 
-- Zero-rounding variances (`varianceText` in `web/app/pivot-grid.js`): a shown change with no nonzero digit drops its sign, its F/U mark, its colour and its flag. A value with `letters: false` shows no F or U on screen, in copies, files or emails; it keeps its sign, or an arrow for a % of another value.
+- Zero-rounding variances (`varianceText` in `web/app/pivot-grid.js`): a shown change with no nonzero digit drops its sign, its better/worse mark, its colour and its flag. A value with `letters: false` says no better or worse on screen, in copies, files or emails; it keeps its sign, or an arrow for a % of another value.
 - Calculated column type (`inheritedCalculatedType` in `web/app/calculated-column-model.js`): until Type is chosen by hand, a formula whose first `[column]` is currency or percent, and which does not count (COUNT, LEN, YEAR…) or answer TRUE/FALSE, starts as that type. A formula whose result is always text (`returnsText` in `web/calculated-column-engine.js`), or whose sample has digits with leading zeros, starts as Text; such digits are never shown, or written to a JSON Lines or Excel file, as a number.
 - Charts following pivot changes (`chartMeasuresAfter` in `web/app/pivot-field-menu-model.js`): values are matched by measure identity first, then by aggregate key only among values whose identity is new, so a sum and the same sum shown another way stay apart.
 - Blank sheet focus (`openBlankSheet` in `web/app/source-setup.js`): after the sheet's page loads, focus moves to the grid on A1, since the picker's button that had it is hidden.

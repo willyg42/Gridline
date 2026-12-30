@@ -176,8 +176,8 @@ func TestAnExportRecordSaysWhichValueColumnsItWrites(t *testing.T) {
 		t.Errorf("a week-over-week value says what it is shown against: %q", wow)
 	}
 	flags := flagsText([]model.PivotExportValue{{Measure: 0, Name: "WoW", Kind: "percentDiffFromPreviousRow", Flag: &model.PivotExportFlag{Direction: "higher"}}}, []string{"sum of Net sales"})
-	if !strings.Contains(flags, "WoW F/U: F (better) where it is above the row before") {
-		t.Errorf("its F/U compare with the period before, not itself: %q", flags)
+	if !strings.Contains(flags, "WoW better/worse: better where it is above the row before") {
+		t.Errorf("its better/worse compare with the period before, not itself: %q", flags)
 	}
 	if valueColumnsText(nil, nil) != "" {
 		t.Fatal("summaries written as they are need no line")
@@ -275,10 +275,10 @@ func TestAnExcelPivotHasThePivotsFlagsBesideItsAttainment(t *testing.T) {
 	recorder := do(handler, "ana", http.MethodGet, "/api/v1/exports/"+created.ID+"/download", "")
 	parts := sheetsOf(t, recorder.Body.Bytes())
 	sheet := parts["xl/worksheets/sheet1.xml"]
-	if !strings.Contains(sheet, ">Attainment F/U<") {
+	if !strings.Contains(sheet, ">Attainment better/worse<") {
 		t.Fatalf("the flag column follows Attainment: %.600s", sheet)
 	}
-	marks := strings.Count(sheet, `<t xml:space="preserve">U</t>`) + strings.Count(sheet, `<t xml:space="preserve">F</t>`)
+	marks := strings.Count(sheet, `<t xml:space="preserve">worse</t>`) + strings.Count(sheet, `<t xml:space="preserve">better</t>`)
 	if marks == 0 {
 		t.Errorf("whole months against their targets are marked: %.2000s", sheet)
 	}
@@ -313,11 +313,11 @@ func TestTheRecordNamesValuesSortAndFlagsAsTheGridDoes(t *testing.T) {
 		t.Errorf("sorted by labels: %q", got)
 	}
 	flags := flagsText(values, named)
-	if !strings.Contains(flags, "Attainment F/U: F (better) where it is above sum of Target sales from SALES_TARGETS by more than ±1% (the on-plan band), U (worse) where below") || !strings.Contains(flags, "partial period") || !strings.Contains(flags, "rounds to nothing") {
+	if !strings.Contains(flags, "Attainment better/worse: better where it is above sum of Target sales from SALES_TARGETS by more than ±1% (the on-plan band), worse where below") || !strings.Contains(flags, "partial period") || !strings.Contains(flags, "rounds to nothing") {
 		t.Errorf("flags: %q", flags)
 	}
 	unbanded := []model.PivotExportValue{{Measure: 0, Name: "Attainment", Kind: "percentOfValue", CompareTo: 1, Flag: &model.PivotExportFlag{Direction: "higher"}}}
-	if got := flagsText(unbanded, named); !strings.Contains(got, "SALES_TARGETS (no on-plan band), U") {
+	if got := flagsText(unbanded, named); !strings.Contains(got, "SALES_TARGETS (no on-plan band), worse") {
 		t.Errorf("a value with no band says so: %q", got)
 	}
 	if flagsText([]model.PivotExportValue{{Measure: 0}}, named) != "" {

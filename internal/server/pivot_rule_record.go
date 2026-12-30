@@ -100,7 +100,7 @@ func pivotRuleOf(ticket model.ExportTicket) (pivotRule, bool) {
 		}
 	}
 	switch {
-	case ticket.Format != "xlsx":
+	case !laidOutAs(ticket.Format, ticket):
 	case pivot.OtherLevel() > 0:
 		rule.other = "group"
 	case layout.Other && !layout.HideGrandTotalRow:
@@ -220,7 +220,7 @@ func (rule pivotRule) applied(ticket model.ExportTicket, stream model.ExportStre
 		return true
 	}
 	if stream == nil {
-		return ticket.Format == "xlsx"
+		return laidOutAs(ticket.Format, ticket)
 	}
 	laid, ok := stream.(*model.SliceExportStream)
 	return ok && laid.Rule != nil
@@ -348,6 +348,9 @@ func narrowedLines(ticket model.ExportTicket, notes [][2]string, stream model.Ex
 	if text := parentTotalsAbsentText(ticket); text != "" {
 		lines = append(lines, text)
 	}
+	if text := periodGapsOf(stream); text != "" {
+		lines = append(lines, "There are "+text+".")
+	}
 	if text := leftOutOf(stream); text != "" {
 		lines = append(lines, text)
 	}
@@ -402,10 +405,11 @@ func measureText(measure model.AggregateMeasure, labels map[string]string, restr
 	return text
 }
 
-// parentTotalsAbsentText says that a file of one line per cell has none of the
+// parentTotalsAbsentText says that a file of one line per cell (JSON Lines,
+// Parquet) has none of the
 // totals its shares are of, such as each group's share of the whole, or "".
 func parentTotalsAbsentText(ticket model.ExportTicket) string {
-	if ticket.Pivot == nil || ticket.Format == "" || ticket.Format == "xlsx" ||
+	if ticket.Pivot == nil || ticket.Format == "" || laidOutAs(ticket.Format, ticket) ||
 		!slices.ContainsFunc(ticket.PivotOptions.Values, func(value model.PivotExportValue) bool { return model.ParentKinds[value.Kind] }) {
 		return ""
 	}

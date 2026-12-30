@@ -158,6 +158,10 @@ func newDelimitedSink(w io.Writer, columns []model.ExportColumn, comma rune) (ro
 
 func (sink *delimitedSink) WriteRow(row []any) error {
 	for index, value := range row {
+		// A total (of a laid-out pivot) is the same value, not bold here.
+		if total, ok := value.(totalCell); ok {
+			value = total.value
+		}
 		sink.record[index] = neutralizeCSV(csvValue(value), sink.columns[index].Type)
 	}
 	return sink.writer.Write(sink.record)

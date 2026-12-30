@@ -16,8 +16,10 @@ import (
 // difference, a file or the browser only ever has the hidden mark.
 //
 // Hiding the small cells alone is not enough: a row's total less its other
-// cells is the cell hidden. So further cells are hidden with them, the smallest
-// that will do, until no small group can be worked out from what is left.
+// cells is the cell hidden. So further cells are hidden with them, as few as
+// will do, until no small group can be worked out from what is left. A pivot of
+// up to exactLeaves cells is solved for this (small_groups_exact.go); a larger
+// one hides, with each small cell, the smallest others that protect it.
 
 const (
 	minimumHideBelow = 2
@@ -308,6 +310,7 @@ func newSmallGroupMask(below int, distinct bool, cells, totals []SmallGroupCell)
 			mask.protect(leaf[0], leaf[1])
 		}
 	}
+	mask.showMost()
 	mask.noteExtremes(extremes)
 	return mask
 }

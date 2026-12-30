@@ -3,6 +3,7 @@ package model
 import (
 	"fmt"
 	"math/rand"
+	"slices"
 	"testing"
 )
 
@@ -243,5 +244,141 @@ func TestALargestInATotalIsNotAHiddenCells(t *testing.T) {
 	mask = NewSmallGroupMask(5, []string{"all"}, []SmallGroupCell{cell("HR", 2, 200), cell("Law", 7, 100), cell("Ops", 40, 300)})
 	if mask.GivesAway(nil, nil, 0) {
 		t.Error("the total's largest value is a shown cell's, and is hidden")
+	}
+}
+
+// The reader who knows that a hidden cell holds one row or more tries every
+// table that agrees with what is shown: each small cell must take two values.
+func TestEveryTableThatAgreesLeavesEachSmallGroupOpen(t *testing.T) {
+	random := rand.New(rand.NewSource(39))
+	checked := 0
+	for round := range 1200 {
+		rows, columns := 2+random.Intn(2), 2+random.Intn(2)
+		var test maskCase
+		test.rows, test.columns = 1, 1
+		for row := range rows {
+			for column := range columns {
+				if random.Intn(5) == 0 {
+					continue
+				}
+				count := int64(1 + random.Intn(4))
+				if random.Intn(2) == 0 {
+					count = int64(5 + random.Intn(4))
+				}
+				test.cells = append(test.cells, SmallGroupCell{Rows: []any{fmt.Sprint(row)}, Columns: []any{fmt.Sprint(column)}, Supports: []int64{count}})
+			}
+		}
+		if len(test.cells) == 0 {
+			continue
+		}
+		mask := NewSmallGroupMask(5, []string{"all"}, test.cells)
+		var lines [][]int
+		var totals []int64
+		total := int64(0)
+		var free []int
+		for index, cell := range test.cells {
+			total += cell.Supports[0]
+			if mask.Hidden(cell.Rows, cell.Columns) != "" {
+				free = append(free, index)
+			}
+		}
+		eachShown(mask, test, func(members []int) {
+			sum := int64(0)
+			for _, member := range members {
+				sum += test.cells[member].Supports[0]
+			}
+			lines, totals = append(lines, members), append(totals, sum)
+		})
+		// A few rows more than there are is room enough to find another.
+		if total > 45 && len(free) > 4 {
+			continue
+		}
+		checked++
+		values := make([]int64, len(test.cells))
+		for index, cell := range test.cells {
+			values[index] = cell.Supports[0]
+		}
+		other := map[int]bool{}
+		var try func(at int)
+		try = func(at int) {
+			if at == len(free) {
+				for index := range free {
+					if values[free[index]] != test.cells[free[index]].Supports[0] {
+						other[free[index]] = true
+					}
+				}
+				return
+			}
+			cell := free[at]
+			for value := int64(1); value <= total+5; value++ {
+				values[cell] = value
+				fits := true
+				for line, members := range lines {
+					sum, waiting := int64(0), int64(0)
+					for _, member := range members {
+						if slices.Index(free, member) > at {
+							waiting++
+						} else {
+							sum += values[member]
+						}
+					}
+					if sum+waiting > totals[line] || (waiting == 0 && sum != totals[line]) {
+						fits = false
+						break
+					}
+				}
+				if fits {
+					try(at + 1)
+				}
+			}
+			values[cell] = test.cells[cell].Supports[0]
+		}
+		try(0)
+		for _, index := range free {
+			if test.cells[index].Supports[0] < 5 && !other[index] {
+				t.Fatalf("round %d: small cell %d has one possible value, from %+v", round, index, test.cells)
+			}
+		}
+	}
+	if checked < 500 {
+		t.Fatalf("checked only %d", checked)
+	}
+}
+
+// A headcount of six departments by four grades, mostly small: every total
+// that is not small shows, and most cells of five or more.
+func TestADepartmentByGradeHeadcountShowsWhatIsSafe(t *testing.T) {
+	counts := [6][4]int64{{7, 4, 3, 1}, {6, 3, 5, 2}, {5, 3, 3, 2}, {7, 5, 4, 1}, {3, 2, 2, 1}, {3, 2, 2, 2}}
+	var cells []SmallGroupCell
+	for row, grades := range counts {
+		for grade, count := range grades {
+			cells = append(cells, SmallGroupCell{Rows: []any{fmt.Sprint("r", row)}, Columns: []any{fmt.Sprint("g", grade)}, Supports: []int64{count}})
+		}
+	}
+	mask := NewSmallGroupMask(5, []string{"all"}, cells)
+	shown, large := 0, 0
+	for _, cell := range cells {
+		if cell.Supports[0] >= 5 {
+			large++
+			if mask.Hidden(cell.Rows, cell.Columns) == "" {
+				shown++
+			}
+		}
+	}
+	if shown < large-1 {
+		t.Errorf("%d of %d cells of five or more show", shown, large)
+	}
+	if mask.Hidden(nil, nil) != "" {
+		t.Error("the grand total is hidden")
+	}
+	for row := range 6 {
+		if mask.Hidden([]any{fmt.Sprint("r", row)}, nil) != "" {
+			t.Errorf("row total %d is hidden", row)
+		}
+	}
+	for grade := range 4 {
+		if mask.Hidden(nil, []any{fmt.Sprint("g", grade)}) != "" {
+			t.Errorf("grade total %d is hidden", grade)
+		}
 	}
 }

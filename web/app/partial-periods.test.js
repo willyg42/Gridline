@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { noBaseText, knownTableSpans, noteTableSpan, spanOfStatistics, coveredSpan, earlierPeriodOffer, latestPeriodOffers, nothingToCompareText, tableSpans, dataEndsText, chartPartialNote, drawnPartialText, drawnPartials, partialPeriod, partialSteps, periodBounds, periodStartOf, wholePeriodFilters, wholePeriodRange, wholePeriodText } from "./partial-periods.js";
+import { noBaseText, endSpans, periodGapsText, knownTableSpans, noteTableSpan, spanOfStatistics, coveredSpan, earlierPeriodOffer, latestPeriodOffers, nothingToCompareText, tableSpans, dataEndsText, chartPartialNote, drawnPartialText, drawnPartials, partialPeriod, partialSteps, periodBounds, periodStartOf, wholePeriodFilters, wholePeriodRange, wholePeriodText } from "./partial-periods.js";
 
 test("a period's first and last day", () => {
 	assert.deepEqual(periodBounds("2026-10-26", "week"), { first: "2026-10-26", last: "2026-11-01" });
@@ -85,9 +85,9 @@ test("monthly figures, each dated the first, cover their last month whole", () =
 // first-time (round 26): a pivot by month of data that ended two months ago.
 test("the pivot says where the data ends once a whole period or more is missing", () => {
 	const spans = [{ column: "business_date", first: "2025-10-01", last: "2026-10-27" }];
-	assert.equal(dataEndsText(["business_date@month"], spans, "2026-12-26"), "Data ends Oct 27, 2026: there is no data for Nov or Dec");
+	assert.equal(dataEndsText(["business_date@month"], spans, "2026-12-26"), "Data ends Oct 27, 2026: there is no data for Nov or Dec 2026");
 	assert.equal(dataEndsText(["region", "business_date@month"], spans, "2026-11-30"), "", "November is not over: no whole month is missing");
-	assert.equal(dataEndsText(["business_date@month"], spans, "2026-12-01"), "Data ends Oct 27, 2026: there is no data for Nov or Dec");
+	assert.equal(dataEndsText(["business_date@month"], spans, "2026-12-01"), "Data ends Oct 27, 2026: there is no data for Nov or Dec 2026");
 	assert.equal(dataEndsText(["business_date@month"], spans, "2026-10-30"), "", "the data reaches this month");
 	assert.equal(dataEndsText(["business_date@month"], spans, "2027-01-15"), "Data ends Oct 27, 2026: there is no data for Nov 2026, Dec 2026 or Jan 2027", "across a year, months keep their years");
 	assert.equal(dataEndsText(["business_date@month"], spans, "2027-06-15"), "Data ends Oct 27, 2026: there is no data for the 8 months after it");
@@ -201,4 +201,22 @@ test("days past the data's end are offered as the last days that have data", () 
 	assert.deepEqual(offer("yesterday"), [["2026-10-27", "2026-10-27", "Use Oct 27, 2026, the latest day with data"]]);
 	assert.deepEqual(offer("last_n_days", "7"), [["2026-10-21", "2026-10-27", "Use Oct 21 – Oct 27, 2026, the last 7 days with data"]]);
 	assert.deepEqual(offer("last_n_days", "90"), [], "it keeps some days");
+});
+
+test("months inside the range with no rows are named", () => {
+	const rows = ["2025-11-01", "2026-02-01", "2026-05-01", "2026-06-01"].map((month) => ({ "business_date@month": month }));
+	const fields = ["business_date@month"];
+	assert.equal(periodGapsText(fields, {}, { leaf: { rows } }), "No rows in Dec 2025, Jan 2026, Mar 2026 or Apr 2026");
+	const kept = { kept: [{ column: "business_date", period: "month", first: "2026-04-01", last: "2026-09-30" }] };
+	assert.equal(periodGapsText(fields, {}, { leaf: { rows: rows.slice(2) }, wholePeriods: kept }), "No rows in Apr, Jul, Aug or Sep 2026");
+	assert.equal(periodGapsText(fields, { rowRule: { limit: 2 } }, { leaf: { rows } }), "", "a Top N leaves rows out itself");
+	assert.equal(periodGapsText(fields, {}, { leaf: { rows, truncated: true } }), "");
+	assert.equal(periodGapsText(fields, {}, { leaf: { rows: rows.slice(2) } }), "");
+});
+
+test("a filtered pivot still says where its data ends, unless a date filter cut it", () => {
+	const spans = [{ column: "d", first: "2026-01-01", last: "2026-10-27" }];
+	const result = { filtered: true, coverage: spans, conditions: [{ column: "shop", operator: "equals" }, { column: "d", operator: "on_or_after" }] };
+	assert.deepEqual(endSpans(result, "k-end"), spans);
+	assert.deepEqual(endSpans({ ...result, conditions: [{ column: "d", operator: "on_or_before" }] }, "k-end"), []);
 });

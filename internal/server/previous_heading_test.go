@@ -14,7 +14,7 @@ func TestAChangeIsHeadedByTheColumnItIsFrom(t *testing.T) {
 	}{
 		{long, true, "% change from Aug 2026"},
 		{long, false, "Sum of Net sales, % change from Aug 2026"},
-		{long + " F/U", true, "% change from Aug 2026 F/U"},
+		{long + " better/worse", true, "% change from Aug 2026 better/worse"},
 		{"Sum of Net sales (Difference from the previous column)", true, "Change from Aug 2026"},
 		{long + " (2)", true, long + " (2)"},
 		{"MoM %", true, "MoM %"},

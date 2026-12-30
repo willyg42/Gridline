@@ -200,9 +200,9 @@ func TestTheMessageExplainsFAndUOnlyWhenItHasThem(t *testing.T) {
 		}
 		raw, _ := io.ReadAll(plain)
 		text := string(raw)
-		marked := strings.Contains(text, "% U") || strings.Contains(text, "% F")
-		if marked != (flag != "") || strings.Contains(text, "\r\n\r\n"+marksText+"\r\n\r\n") != marked {
-			t.Errorf("letters %v, explained once in a paragraph of its own: %q", marked, text)
+		marked := strings.Contains(text, "% worse") || strings.Contains(text, "% better")
+		if marked != (flag != "") {
+			t.Errorf("words %v: %q", marked, text)
 		}
 	}
 }

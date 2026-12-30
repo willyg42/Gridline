@@ -124,7 +124,7 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 			sorted = model.PlainName(valueHeading(ticket, rule.MeasureIndex)) + map[bool]string{true: ", smallest first", false: ", largest first"}[rule.Direction == "asc"]
 		}
 		lines = append(lines, [2]string{"Sorted by", sorted})
-		if ticket.Format == "xlsx" {
+		if laidOutAs(ticket.Format, ticket) {
 			if flags := flagsText(ticket.PivotOptions.Values, plain); flags != "" {
 				lines = append(lines, [2]string{"Flags", flags})
 			}
@@ -142,7 +142,7 @@ func exportSourceLines(ticket model.ExportTicket) [][2]string {
 		if text := smallGroupsText(ticket, nil); text != "" {
 			lines = append(lines, [2]string{smallGroupsItem, text})
 		}
-		if text := totalsLeftOutText(ticket); text != "" && ticket.Format == "xlsx" {
+		if text := totalsLeftOutText(ticket); text != "" && laidOutAs(ticket.Format, ticket) {
 			lines = append(lines, [2]string{"Totals not shown", text})
 		}
 		if text := parentTotalsAbsentText(ticket); text != "" {
@@ -215,6 +215,9 @@ func finishRecord(ticket model.ExportTicket, lines [][2]string, stream model.Exp
 	if laid, ok := stream.(*model.SliceExportStream); ok && laid.DataRows > 0 && rows > laid.DataRows {
 		// A pivot's total lines are counted apart, as the app and the email do.
 		written = rowsText(laid.DataRows, rows-laid.DataRows, laid.OtherLines)
+	}
+	if text := periodGapsOf(stream); text != "" {
+		out = append(out, [2]string{periodGapsItem, strings.TrimPrefix(text, "no rows ")})
 	}
 	if text := leftOutOf(stream); text != "" {
 		out = append(out, [2]string{leftOutItem, text})
@@ -387,9 +390,9 @@ func previousShowAs(kind string) (label, before string, ok bool) {
 	return "", "", false
 }
 
-// flagsText says how an Excel file's F/U columns are marked: "Attainment
-// F/U: F (better) where it is above sum of Target sales by more than
-// ±1%, U where below; blank on plan, ...".
+// flagsText says how an Excel file's better/worse columns are marked:
+// "Attainment better/worse: better where it is above sum of Target sales by
+// more than ±1%, worse where below; blank on plan, ...".
 func flagsText(values []model.PivotExportValue, named []string) string {
 	parts := []string{}
 	for _, value := range values {
@@ -413,7 +416,7 @@ func flagsText(values []model.PivotExportValue, named []string) string {
 		if flag.Tolerance > 0 {
 			band = fmt.Sprintf(" by more than ±%s%% (the on-plan band)", strconv.FormatFloat(flag.Tolerance, 'f', -1, 64))
 		}
-		parts = append(parts, fmt.Sprintf("%s F/U: F (better) where it is %s %s%s, U (worse) where %s", name, better, against, band, worse))
+		parts = append(parts, fmt.Sprintf("%s"+flagHeading+": better where it is %s %s%s, worse where %s", name, better, against, band, worse))
 	}
 	if len(parts) == 0 {
 		return ""

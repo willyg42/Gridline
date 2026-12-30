@@ -285,6 +285,30 @@ export function comparePeriods(draft, column, isDate) {
 	return next.rowRule ? { ...rest, columnSort: { ...columnSort, measureIndex: next.rowRule.measureIndex } } : rest;
 }
 
+// withoutDates is a draft whose last date grouped by a period was taken out, or
+// null when that is not what changed from `before`. What rested on the date goes
+// with it: keeping only whole periods, and any change from the period before,
+// which would go on to compare one group with the next without being asked.
+export function withoutDates(before, draft, isDate) {
+	const dated = (shape) => [...shape.rows, ...shape.columns].some((key) => keptPeriodOf(shape, splitDimension(key).column));
+	if (!before || !dated(before) || dated(draft)) return null;
+	const compared = [...before.rows, ...before.columns].map((key) => periodComparison(before, splitDimension(key).column, isDate)).find((comparison) => comparison?.on);
+	const { wholePeriods, latestPeriods, ...next } = draft;
+	void wholePeriods;
+	void latestPeriods;
+	if (compared?.showAs.endsWith("Column")) delete next.grandTotalColumn;
+	let changes = 0;
+	const stale = (measure) => /^(diff|percentDiff)FromPrevious(Column|Row)$/.test(measure.showAs || "");
+	for (let index = next.measures.length - 1; index >= 0; index -= 1) {
+		const measure = next.measures[index];
+		if (!stale(measure)) continue;
+		changes += 1;
+		if (next.measures.some((other) => other !== measure && plainValue(other) && aggregateKey(other) === aggregateKey(measure))) Object.assign(next, withoutMeasure(next, index));
+		else next.measures = next.measures.map((other, at) => (at === index ? { ...other, showAs: "normal" } : other));
+	}
+	return { draft: next, changes };
+}
+
 // moveMeasure swaps the value at index with the one offset places away, and
 // keeps the ranking on the value it ranked.
 export function moveMeasure(draft, index, offset) {
