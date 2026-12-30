@@ -42,3 +42,10 @@ test("a part the same update read already is not an older figure", () => {
 	assert.equal(readBeforeAsked({ leaf: part(), comparedRead: { readAt: 30_000 } }, asked), 30_000, "and the table it is compared with");
 	assert.equal(readBeforeAsked({ leaf: part(), sameDays: { result: stampReads({ leaf: part(65_000) }, now) } }, asked), 40_000);
 });
+
+test("figures read seconds ago are not called cached", async () => {
+	const { heldFromBefore } = await import("./pivot-timing.js");
+	assert.equal(heldFromBefore(null, 100_000), false);
+	assert.equal(heldFromBefore(90_000, 100_000), false, "a few seconds before");
+	assert.equal(heldFromBefore(10_000, 100_000), true);
+});

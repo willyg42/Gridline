@@ -218,13 +218,18 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 	return emailedText(schedule.EmailTo) + run.Dates.record()
 }
 
-// dataEndsText says where a pivot's data ends, "the data ends Oct 27, 2026",
-// and of which rows when filters narrowed them.
+// dataEndsText says where a pivot's data ends, "the data ends Oct 27, 2026"
+// or, for monthly figures, "the data ends with Oct 2026" (as the page does,
+// see endDay), and of which rows when filters narrowed them.
 func dataEndsText(end model.DataEnd) string {
+	rows := "the data"
 	if end.Filtered {
-		return "the data under its filters ends " + readableDay(end.Day)
+		rows = "the data under its filters"
 	}
-	return "the data ends " + readableDay(end.Day)
+	if day, err := time.Parse(time.DateOnly, end.Day); end.Monthly && err == nil {
+		return rows + " ends with " + day.Format("Jan 2006")
+	}
+	return rows + " ends " + readableDay(end.Day)
 }
 
 // dataAgeText is the message's own paragraph about data that ends well before

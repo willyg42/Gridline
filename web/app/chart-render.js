@@ -13,8 +13,7 @@ import { chartPartialNote, coveredSpans, monthsWithYears } from "./partial-perio
 import {
 	axisTicks, axisTickTexts, partialAt, chartSummary, denseMarkers, secondaryTicks, barMarks, cartesianScale, chartLabelText, categoryLabels, chartBodyState, chartDrillPath, chartValueText, donutCentreTitle, legendItems, legendLayout, legendVisible, linePoints, markTitle, categoryLimitFor, barColor,
 	maximumChartSeries, noteLines, trendLines, pieSlices, pointTitle, scatterLayout, sliceTitle, stackedBarMarks, targetLine, truncationText, horizontalBarLayout,
-	waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle,
-} from "./chart-view.js";
+	waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle, changeLabels } from "./chart-view.js";
 import { seriesColor } from "./chart-palettes.js";
 import { groupsRule } from "./small-groups.js";
 
@@ -131,6 +130,15 @@ function appendDataLabel(svg, position, value, data, seriesIndex) {
 	svg.append(label);
 }
 
+// appendChangeLabels writes the change between the two periods of each pair.
+function appendChangeLabels(svg, marks, anchor) {
+	for (const mark of marks) {
+		const label = svgElement("text", { x: mark.x, y: mark.y, "text-anchor": anchor, class: "chart-data-label chart-change-label" });
+		label.textContent = mark.text;
+		svg.append(label);
+	}
+}
+
 // appendAxisTitles draws a chart's axis titles, if it has any.
 function appendAxisTitles(svg, scale) {
 	for (const place of scale.axisTitles || []) {
@@ -167,6 +175,7 @@ function renderCartesianChart(body, chart, data, title) {
 			appendMark(svg, mark, data, bar.categoryIndex, bar.seriesIndex, bar.value, markTitle(data, bar.categoryIndex, bar.seriesIndex, bar.value));
 			if (bar.label) appendDataLabel(svg, bar.label, bar.value, data, bar.seriesIndex);
 		}
+		if (data.config.type === "bar") appendChangeLabels(svg, changeLabels(data, scale, bars), "middle");
 	}
 	// A line chart's lines, or the values a bar chart draws as lines over its bars.
 	// Points closer than a marker's width draw as the line alone; each keeps an
@@ -285,6 +294,7 @@ function renderHorizontalBarChart(body, chart, data, title) {
 			svg.append(text);
 		}
 	}
+	appendChangeLabels(svg, layout.changes, "start");
 	svg.append(svgElement("line", { x1: layout.zero, y1: layout.plot.top, x2: layout.zero, y2: layout.axisY, class: "chart-zero-line" }));
 	for (const label of layout.categoryLabels) {
 		const text = svgElement("text", { x: label.x, y: label.y, "text-anchor": "end", class: "chart-axis-label" });

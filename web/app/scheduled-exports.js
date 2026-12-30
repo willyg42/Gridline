@@ -379,8 +379,23 @@ function scheduleItem(schedule) {
 	const runs = runLines(schedule, (value) => number.format(value));
 	const sheets = packSheets(schedule);
 	if (sheets.length > 1) info.append(sheetList(schedule, sheets));
+	let refused = null;
 	const deleteButton = rowAction("Delete", `Delete the schedule ${schedule.name}. ${writtenStayText()}`, () => askRemove(schedule, item, line, actions, deleteButton), schedule.name);
-	const runButton = rowAction(running.has(schedule.id) ? "Running…" : "Run now", `Write ${schedule.name} now`, () => running.has(schedule.id) ? undefined : runNow(schedule), schedule.name);
+	const runButton = rowAction(running.has(schedule.id) ? "Running…" : "Run now", `Write ${schedule.name} now`, async () => {
+		if (running.has(schedule.id)) return;
+		refused?.remove?.();
+		try {
+			await runNow(schedule);
+		} catch (error) {
+			// Said by the schedule it is about, not at the foot of the dialog.
+			refused = document.createElement("span");
+			refused.className = "detail schedule-problem schedule-refused";
+			refused.setAttribute("role", "alert");
+			refused.textContent = error.message;
+			info.append(refused);
+			refused.scrollIntoView?.({ block: "nearest" });
+		}
+	}, schedule.name);
 	if (isPaused(schedule)) {
 		runButton.disabled = true;
 		runButton.title = "Paused: a restriction left nothing to send";

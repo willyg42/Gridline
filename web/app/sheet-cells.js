@@ -25,6 +25,7 @@ import { describedColumns } from "./described-columns.js";
 import { describedSource } from "./freshness.js";
 import { missingColumn, sheetError, withReasons } from "./sheet-errors.js";
 import { findWorksheet, isPivotWorksheet } from "./sheet-references.js";
+import { pivotColumnTypes, pivotDataOf } from "./pivot-values.js";
 import { formulaQuestionsChanged, mayNotAsk, registerFormulaQuestions, stoppedError, whileWorkingOut } from "./formula-stop.js";
 import { questionHooks } from "./warehouse-questions.js";
 import { everyRowResolvers } from "./every-row.js";
@@ -793,9 +794,11 @@ export function sheetColumnsShown(name) {
 // worksheet not drawn since the page opened has its columns described by its
 // table, and its calculated columns by the workbook.
 export function sheetColumnTypes(name) {
+	const worksheet = findWorksheet(state.worksheets, name);
+	if (worksheet && isPivotWorksheet(worksheet)) return pivotColumnTypes(pivotDataOf(worksheet.id));
 	const shown = sheetColumnsShown(name);
 	if (shown) return shown;
-	const table = tableOf(findWorksheet(state.worksheets, name));
+	const table = tableOf(worksheet);
 	const keys = table ? sheetColumnKeys(name) : null;
 	if (!keys) return null;
 	const described = describedColumns(table.source, table.connection || "");

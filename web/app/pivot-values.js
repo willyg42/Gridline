@@ -124,6 +124,19 @@ export function pivotValueFormat(pivotData, valueName) {
 	return measure < 0 ? null : pivotData.measureFormats?.[measure] || null;
 }
 
+// pivotColumnTypes are the columns of a pivot sheet as a formula over a whole
+// column of one reads them: money or a percentage where the values the pivot
+// shows there are, and otherwise plain. They are never the source table's
+// columns, which only happen to have the same letters.
+export function pivotColumnTypes(pivotData) {
+	if (!pivotData?.formats) return null;
+	const width = Math.max(0, ...pivotData.formats.map((line) => line.length));
+	return Array.from({ length: width }, (_, column) => {
+		const shown = new Set(pivotData.formats.map((line) => line[column]?.numberFormat).filter(Boolean));
+		return { type: shown.size === 1 ? [...shown][0] : "number" };
+	});
+}
+
 // getPivotData answers GETPIVOTDATA(value, pivot, field1, item1, …): the
 // value shown for exactly those field items, the fields left out being totals,
 // as a pivot's subtotals and grand totals are. #REF! when the pivot has no

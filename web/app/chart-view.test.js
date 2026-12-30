@@ -1087,3 +1087,16 @@ test("money left on Automatic reads in billions once it is that large, as its pi
 	assert.deepEqual(axisTickTexts([0, 4e12, 8e12], money), ["$0B", "$4,000B", "$8,000B"]);
 	assert.equal(chartLabelText(2.5e9, money, [2.5e9, 3e6]), "$2,500.0M", "some are a billion, not all ten: millions");
 });
+
+test("two periods side by side write the change above each pair, without cutting the axis", async () => {
+	const { changeLabels, periodChanges } = await import("./chart-view.js");
+	const month = (value) => ({ measureIndex: 0, path: [{ dimension: "business_date@month", value }] });
+	const data = { config: { type: "bar" }, measure: { format: "currency" }, categories: [{}, {}, {}], series: [{ ...month("2026-08-01"), values: [520.5, 100, 0] }, { ...month("2026-09-01"), values: [505.4, null, 5] }] };
+	assert.deepEqual(periodChanges(data).map((change) => change?.text || null), ["\u22122.9%", null, null]);
+	const scale = { categoryWidth: 100, baseline: 200, plot: { left: 40 } };
+	assert.deepEqual(changeLabels(data, scale, [{ categoryIndex: 0, y: 50 }, { categoryIndex: 0, y: 60 }]), [{ x: 90, y: 46, text: "\u22122.9%" }]);
+	assert.equal(periodChanges({ ...data, series: [data.series[1], data.series[0]] }), null, "not in date order");
+	assert.equal(periodChanges({ ...data, series: [data.series[0], { ...data.series[1], partial: "so far" }] }), null, "a part of a period is not a fall");
+	assert.equal(periodChanges({ ...data, series: data.series.map((series) => ({ ...series, path: [{ dimension: "region", value: series.path[0].value }] })) }), null);
+	assert.equal(periodChanges({ ...data, measure: { format: "percent" } }), null);
+});

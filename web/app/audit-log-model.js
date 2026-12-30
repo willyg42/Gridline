@@ -58,7 +58,8 @@ export function auditLines(event, formatNumber = String) {
 		event.source && `Table ${event.source}`,
 		columns.length && `Columns: ${listed(columns)}`,
 		// Pausing or resuming sends nothing itself.
-		...(event.restricted || []).map((text) => `Restricted column ${["schedule.pause", "schedule.resume"].includes(event.action) ? "it sends when it runs" : "used"}: ${text}`),
+		// One the table's rules keep out of the file is not said to be sent or used.
+		...(event.restricted || []).map((text) => `Restricted column${text.includes(": left out") ? "" : ["schedule.pause", "schedule.resume"].includes(event.action) ? " it sends when it runs" : " used"}: ${text}`),
 		people.length && `${event.action?.startsWith("workbook.") ? "Shared with" : "To"} ${listed(people)}`,
 		event.detail,
 		[event.outcome, typeof event.rows === "number" && `${formatNumber(event.rows)} ${event.rows === 1 ? "row" : "rows"}`].filter(Boolean).join(" · "),

@@ -55,6 +55,10 @@ const getPivotDataStart = new RegExp(String.raw`^=\s*GETPIVOTDATA\s*\(\s*"((?:[^
 // A range takes it from its first cell, as =MAX(Pivot!C2:C7) does.
 const sheetCell = new RegExp(String.raw`(?<![A-Za-z0-9_.$'])${sheetName}!\$?([A-Za-z]{1,3})\$?(\d+)(?![\dA-Za-z(])(:\$?[A-Za-z]{1,3}\$?\d+)?`);
 
+// A value GETPIVOTDATA finds that the pivot shows as a plain number (a
+// count): the formula is a plain number too, whatever cell it names.
+const plainValue = Object.freeze({});
+
 // inheritedPivotFormat is the cell format a formula takes from the pivot it
 // reads, or null. `pivotDataFor(sheet)` gives a pivot sheet's drawn data by
 // the sheet's name; `formatAt(data, row, column)` and `valueFormat(data, name)`
@@ -66,7 +70,7 @@ export function inheritedPivotFormat(expression, pivotDataFor, { formatAt, value
 	const lookup = getPivotDataStart.exec(source);
 	if (lookup) {
 		const data = pivotDataFor(sheetOf(lookup, 2));
-		return data ? valueFormat(data, lookup[1].replaceAll('""', '"')) : null;
+		return data ? valueFormat(data, lookup[1].replaceAll('""', '"')) || plainValue : null;
 	}
 	const unquoted = source.replace(/"[^"]*"/g, (text) => " ".repeat(text.length));
 	const cell = sheetCell.exec(unquoted);
@@ -129,8 +133,17 @@ const lookupTable = /^((?:'(?:[^']|'')+'|[A-Za-z_][\w.]*)!)?\$?([A-Za-z]{1,3})(\
 // A condition of SUMPRODUCT, such as (C:C="West"), is not what it adds up.
 const conditionPart = /\(\s*(?:(?:'(?:[^']|'')+'|[A-Za-z_][\w.]*)!)?\$?[A-Za-z]{1,3}\$?\d*:\$?[A-Za-z]{1,3}\$?\d*\s*(?:<>|<=|>=|=|<|>)(?:"(?:[^"]|"")*"|[^()"])*\)/g;
 
+// A figure of the values an IF keeps, as =MEDIAN(IF(C:C="West", E:E)), reads
+// as those values do, not as the column the condition tests.
+const figureOfIf = /^=\s*(?:MEDIAN|AVERAGE|MAX|MIN|SUM|LARGE|SMALL|MODE(?:\.\w+)?|PERCENTILE(?:\.\w+)?|QUARTILE(?:\.\w+)?|STDEV(?:\.\w+)?)\s*\(\s*IF\s*\(/i;
+
 export function answeredFrom(expression) {
 	const source = String(expression || "");
+	const kept = figureOfIf.exec(source);
+	if (kept) {
+		const value = callArguments(source, kept[0].length)[1];
+		return value ? `=${value}` : source;
+	}
 	if (/^=\s*SUMPRODUCT\s*\(/i.test(source)) return source.replace(conditionPart, "1");
 	// SUMIF and AVERAGEIF answer with their third range, not the one they test.
 	const tested = /^=\s*(?:(?:IFERROR|IFNA)\s*\(\s*)?(?:SUMIF|AVERAGEIF)\s*\(/i.exec(source);

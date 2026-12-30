@@ -98,7 +98,9 @@
 
 	// secretNote says what Gridline keeps to sign in with this method, and where.
 	function secretNote(method, remember) {
-		if (!secrets[method]) return `You sign in on your company's page in the browser, so Gridline never sees your password.${remember ? " The details above are saved on this computer." : ""}`;
+		// The driver keeps a sign-in token where the system keeps passwords when
+		// the account allows it, whether or not the connection is remembered.
+		if (!secrets[method]) return `You sign in on your company's page in the browser, so Gridline never sees your password. If your account allows it, a sign-in token is kept in this computer's secure store, so the browser opens less often.${remember ? " Remembering saves the details above (not a password) on this computer." : ""}`;
 		const [held, goes] = secrets[method];
 		return remember ? `${goes} to this computer's password store, not to a file.` : `Not remembered: ${held[0].toLowerCase()}${held.slice(1)} in Gridline's memory only until you quit it.`;
 	}

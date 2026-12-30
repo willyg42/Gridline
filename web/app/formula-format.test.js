@@ -36,7 +36,7 @@ test("a formula reading a pivot takes the format the pivot shows that value with
 	assert.deepEqual(read("=Pivot!$B$3*2"), share);
 	assert.deepEqual(read("='Q4 pivot'!B2"), share);
 	assert.deepEqual(read('=GETPIVOTDATA("Sum of Net sales", Pivot!A1, "Region", A2)'), money);
-	assert.equal(read('=GETPIVOTDATA("Nope", Pivot!A1)'), null);
+	assert.deepEqual(read('=GETPIVOTDATA("Count of Rows", Pivot!A1)'), {}, "a value shown as a plain number takes no other column's format");
 	assert.equal(read("=COUNT(Pivot!B2:B9)"), null, "a count is a plain number");
 	assert.equal(read("=Other!B2"), null, "a sheet that is not a pivot leaves the format alone");
 	assert.equal(read('="Pivot!B2"'), null, "text is not a reference");
@@ -125,4 +125,21 @@ test("a formula over a range of pivot cells takes the format of its first figure
 		assert.equal(inheritedPivotFormat(formula, () => ({}), read), money, formula);
 	}
 	assert.equal(inheritedPivotFormat("=COUNT(Pivot!C2:C7)", () => ({}), read), null);
+});
+
+test("a pivot sheet's columns are what the pivot shows, never its source table's", async () => {
+	const { pivotColumnTypes } = await import("./pivot-values.js");
+	const money = { numberFormat: "currency" };
+	const share = { numberFormat: "percent" };
+	assert.deepEqual(pivotColumnTypes({ formats: [[null, null, null, null], [null, money, null, share], [null, money, null, share]] }).map((column) => column.type), ["number", "currency", "number", "percent"]);
+	assert.equal(pivotColumnTypes(null), null, "a pivot not drawn yet");
+	const columnsFor = () => pivotColumnTypes({ formats: [[null, null, null], [null, money, null]] });
+	assert.equal(inheritedSheetColumnFormat("='Pivot'!C2", columnsFor), "", "a count");
+	assert.equal(inheritedSheetColumnFormat("=SUM('Pivot'!B:B)", columnsFor), "currency");
+});
+
+test("a median of what an IF keeps reads as those values do", async () => {
+	const { answeredFrom } = await import("./formula-format.js");
+	assert.equal(inheritedNumberFormat(answeredFrom('=MEDIAN(IF(C2:C9="West", E2:E9))'), columns), "currency");
+	assert.equal(inheritedNumberFormat(answeredFrom("=PERCENTILE.INC(IF(C:C=A1,E:E),0.9)"), columns), "currency");
 });

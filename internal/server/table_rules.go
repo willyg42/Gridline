@@ -34,6 +34,8 @@ const (
 	ruleWriteWait = 10 * time.Second
 	// maximumRestrictedRules bounds the columns restricted of one table.
 	maximumRestrictedRules = 100
+	// maximumRuleReason bounds the reason a steward gives, in characters.
+	maximumRuleReason = 200
 )
 
 type tableRules struct {
@@ -468,6 +470,8 @@ func (app application) handleSetTableRule(w http.ResponseWriter, r *http.Request
 		Source     string `json:"source"`
 		Column     string `json:"column"`
 		Restricted bool   `json:"restricted"`
+		// Reason is what a steward may give for a restriction, for the audit log.
+		Reason string `json:"reason"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&request); err != nil || request.Source == "" || request.Column == "" || len(request.Source) > 800 || len(request.Column) > 300 {
 		refuse(http.StatusBadRequest, "name the table and the column")
@@ -525,6 +529,9 @@ func (app application) handleSetTableRule(w http.ResponseWriter, r *http.Request
 		change.Column, change.Label = restricted[at].Column, restricted[at].Label
 	}
 	event := model.AuditEvent{Action: model.AuditRestrict, Source: change.Source, Columns: []string{change.Column}, Detail: "For everyone, in every workbook (table rule)", Person: change.By}
+	if reason := model.PlainName(strings.TrimSpace(request.Reason)); request.Restricted && reason != "" {
+		event.Detail += ". Reason given: " + string([]rune(reason)[:min(len([]rune(reason)), maximumRuleReason)])
+	}
 	if !request.Restricted {
 		// Lifting gives data out, so it is not done unless it can be logged.
 		event.Action = model.AuditLift

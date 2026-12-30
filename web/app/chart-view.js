@@ -497,7 +497,8 @@ export function horizontalBarLayout(size, data) {
 	const longest = Math.max(0, ...data.categories.map((category) => String(category.label).length));
 	const labelRoom = Math.min(Math.round(width * .32), Math.max(40, Math.min(22, longest) * 6 + 10));
 	const widest = data.config.showLabels ? Math.max(0, ...data.series.flatMap((series) => series.values.filter((value) => value !== null).map((value) => dataLabelWidth(chartLabelText(value, series.measure || data.measure, series.values))))) : 0;
-	const plot = { left: labelRoom, top: data.config.showLegend ? legendRoom(data, width, size, height, 14) : 14, right: data.config.showLabels ? Math.max(40, Math.min(width * .25, widest + 6)) : 16, bottom: 24 + noteRoom(data, width, size.height) };
+	const changes = periodChanges(data);
+	const plot = { left: labelRoom, top: data.config.showLegend ? legendRoom(data, width, size, height, 14) : 14, right: (data.config.showLabels ? Math.max(40, Math.min(width * .25, widest + 6)) : 16) + (changes ? changeWidth : 0), bottom: 24 + noteRoom(data, width, size.height) };
 	const plotWidth = Math.max(1, width - plot.left - plot.right);
 	const plotHeight = Math.max(1, height - plot.top - plot.bottom);
 	const plotted = data.series.flatMap((series) => series.values).filter((value) => value !== null);
@@ -537,7 +538,13 @@ export function horizontalBarLayout(size, data) {
 	const targetMark = target !== null
 		? { x: xFor(target), y1: plot.top, y2: height - plot.bottom, label: { x: xFor(target), y: plot.top - 3, text: `Target ${chartValueText(target, data.measure, true)}` } }
 		: null;
-	return { width, height, plot, zero, bars, categoryLabels, ticks, target: targetMark, axisY: height - plot.bottom };
+	// Each pair's change stands past its longer bar (and that bar's label).
+	const marksOfChange = (changes || []).flatMap((change, index) => {
+		if (!change) return [];
+		const end = Math.max(zero, ...bars.filter((bar) => bar.categoryIndex === index).map((bar) => bar.x + bar.width));
+		return [{ x: end + 4 + (labelled ? widest + 4 : 0), y: plot.top + bandHeight * (index + .5) + 3, text: change.text }];
+	});
+	return { width, height, plot, zero, bars, changes: marksOfChange, categoryLabels, ticks, target: targetMark, axisY: height - plot.bottom };
 }
 
 // horizontalBarsHeight is how tall a card of this width has to be for a bar
@@ -603,7 +610,7 @@ export function cartesianScale(size, data) {
 	const note = noteRoom(data, width, size.height);
 	// A short card keeps its names close under the axis, to leave the plot room.
 	const short = height < shortDrawing;
-	const plot = { left: data.config.yTitle ? 64 : 48, top: data.config.showLegend ? legendRoom(data, width, size, height, 14) : 14, right: rightValues.length ? (data.config.rightTitle ? 68 : 52) : 12, bottom: (short ? 28 : 42) + (data.config.xTitle ? 16 : 0) + note };
+	const plot = { left: data.config.yTitle ? 64 : 48, top: (data.config.showLegend ? legendRoom(data, width, size, height, 14) : 14) + (periodChanges(data) ? changeRoom : 0), right: rightValues.length ? (data.config.rightTitle ? 68 : 52) : 12, bottom: (short ? 28 : 42) + (data.config.xTitle ? 16 : 0) + note };
 	const plotWidth = Math.max(1, width - plot.left - plot.right);
 	const plotHeight = Math.max(1, height - plot.top - plot.bottom);
 	const plotted = data.steps ? data.steps.flatMap((step) => [step.from, step.to]) : data.config.type === "stacked_bar" ? stackedExtents(data) : data.series.filter((series) => !(rightValues.length && series.secondary)).flatMap((series) => series.values).filter((value) => value !== null);
@@ -821,12 +828,54 @@ function nearlyEqual(values) {
 	return values.length > 1 && high > 0 && Math.max(...values) - Math.min(...values) <= high * nearlyEqualShare;
 }
 
+// A chart that sets two periods side by side (Aug beside Sep, as a pivot that
+// compares with the previous month draws) writes the change above each pair:
+// bars from zero barely differ for a small change, and the axis is never cut to
+// show it. periodChanges is, per category, { value, text } or null where there
+// is nothing to compare; null for any other chart.
+export function periodChanges(data) {
+	if (!["bar", "horizontal_bar"].includes(data?.config?.type) || data.series?.length !== 2) return null;
+	const [before, after] = data.series;
+	const measure = data.measure || {};
+	if (before.line || after.line || before.measureIndex !== after.measureIndex || measure.format === "percent" || (measure.showAs && measure.showAs !== "normal")) return null;
+	// Parts of periods are not compared: a month so far is not a fall.
+	if (before.partial || after.partial || before.partialPoints || after.partialPoints) return null;
+	const step = (series) => series.path?.at?.(-1) || {};
+	const period = /@(?!weekday$|monthofyear$|by[\d.])/;
+	if (step(before).dimension !== step(after).dimension || !period.test(String(step(before).dimension || "")) || !(String(step(before).value) < String(step(after).value))) return null;
+	const changes = data.categories.map((_, index) => {
+		const [from, to] = [before.values[index], after.values[index]];
+		if (from === null || to === null || from === undefined || to === undefined || !Number(from)) return null;
+		const value = (to - from) / Math.abs(from);
+		const shown = new Intl.NumberFormat("en-US", { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(Math.abs(value));
+		return { value, text: `${Number(value.toFixed(3)) > 0 ? "+" : Number(value.toFixed(3)) < 0 ? "\u2212" : ""}${shown}` };
+	});
+	return changes.some(Boolean) ? changes : null;
+}
+
+// The height of a line of those changes, and their width beside a bar across.
+export const changeRoom = 13;
+export const changeWidth = 46;
+
+// changeLabels places each change over its pair of upright bars.
+export function changeLabels(data, scale, marks) {
+	const changes = periodChanges(data);
+	// Too narrow a pair to hold its text is left to the table.
+	if (!changes || scale.categoryWidth < 38) return [];
+	return changes.flatMap((change, index) => {
+		if (!change) return [];
+		const pair = marks.filter((mark) => mark.categoryIndex === index);
+		const top = Math.min(scale.baseline, ...pair.map((mark) => Math.min(mark.y, mark.label ? mark.label.y - 9 : mark.y)));
+		return [{ x: scale.plot.left + scale.categoryWidth * (index + .5), y: top - 4, text: change.text }];
+	});
+}
+
 // closeBarsNote says, in the chart's settings, why bars of nearly equal values
 // look the same and what tells them apart. "" for others, and once the axis has
 // a minimum of its own.
 export function closeBarsNote(data) {
 	if (!nearlyEqual(barValues(data)) || Number.isFinite(data.config.axisMin)) return "";
-	const read = data.config.showLabels ? "Their data labels tell them apart" : "Tick Show data labels to tell them apart";
+	const read = periodChanges(data) ? "The change is written beside each pair" : data.config.showLabels ? "Their data labels tell them apart" : "Tick Show data labels to tell them apart";
 	return `Bars start at zero, so values within ${nearlyEqualShare * 100}% of each other look the same. ${read}${data.config.type === "bar" ? ", or type a Minimum under Vertical axis" : ""}.`;
 }
 

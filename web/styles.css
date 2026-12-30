@@ -802,7 +802,7 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .pivot-search input { width: 100%; border: 0; outline: 0; background: transparent; font-size: 11px; }
 .pivot-builder { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
 .pivot-builder section > strong, .pivot-wells section > strong { font-size: 11px; }
-.pivot-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-half); max-height: clamp(116px, 18vh, 320px); margin-top: var(--space-1); scrollbar-width: thin; overflow-x: hidden; overflow-y: auto; }
+.pivot-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-half); max-height: clamp(116px, 30vh, 320px); margin-top: var(--space-1); scrollbar-width: thin; overflow-x: hidden; overflow-y: auto; }
 .pivot-field input[type=checkbox] { margin: 0; }
 .pivot-field, .pivot-axis-field { display: flex; align-items: center; gap: var(--space-1); min-height: 31px; padding: var(--space-1) var(--space-2); border: 1px solid var(--line-strong); border-radius: 7px; background: var(--canvas); font-size: 11px; }
 /* A field keeps room for its name: its buttons go below it before the name
@@ -936,6 +936,7 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .column-stats-panel { left: auto; right: 12px; width: 370px; }
 .column-stats-summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-1); margin: 0 0 var(--space-3); }
 .column-stats-summary div { padding: var(--space-2) var(--space-2); border: 1px solid var(--line); border-radius: 8px; background: var(--canvas); }
+.column-stats-summary div.wide { grid-column: 1 / -1; }
 .column-stats-summary dt { color: var(--muted); font-size: 11px; }
 .column-stats-summary dd { margin: var(--space-half) 0 0; color: var(--ink); font-size: 12px; font-variant-numeric: tabular-nums; font-weight: 700; overflow-wrap: anywhere; }
 .control-total { display: grid; gap: var(--space-1); margin: 0 0 var(--space-3); padding: var(--space-2); border: 1px solid var(--line); border-radius: 8px; }
@@ -1200,6 +1201,7 @@ dialog.anchored-panel { position: fixed; right: auto; bottom: auto; z-index: 40;
 .chart-axis-label { fill: var(--blue-41); font: 11px "DM Sans", sans-serif; }
 .chart-axis-title { fill: var(--blue-41); font: 600 11px "DM Sans", sans-serif; }
 /* A label over a bar or slice stands on a rim of the card's colour, so it reads on any series colour. */
+.chart-change-label { font-weight: 700; }
 .chart-data-label { fill: var(--ink); font: 10px "JetBrains Mono", monospace; pointer-events: none; paint-order: stroke; stroke: var(--surface); stroke-width: 2.5px; stroke-linejoin: round; }
 .chart-trend-line { fill: none; stroke-width: 1.5; stroke-dasharray: 2 3; }
 .chart-target-line { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 5 3; }
@@ -1724,7 +1726,7 @@ body.panel-docked .toast { right: calc(var(--dock-width) + var(--space-5) + var(
 }
 
 /* Close and Connect, and what happened, stay in view under the fields, which scroll. */
-.chart-dialog.connect-dialog { width: min(560px, calc(100vw - 32px)); max-height: min(88vh, calc(100vh - 32px)); overflow: hidden; }
+.chart-dialog.connect-dialog { width: min(660px, calc(100vw - 32px)); max-height: calc(100vh - 16px); overflow: hidden; }
 .connect-dialog[open] { display: flex; flex-direction: column; }
 .connect-dialog form { display: flex; flex: 1 1 auto; flex-direction: column; gap: 0; min-height: 0; padding: 0; }
 .connect-body { display: grid; flex: 1 1 auto; gap: var(--space-3); min-height: 0; overflow: auto; padding: var(--space-5) var(--space-5) var(--space-3); }
@@ -2068,6 +2070,12 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus-visib
    from the refresh time, which takes no more room in the toolbar. */
 .refresh-state-button { padding: 0 var(--space-1); border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; }
 .refresh-state-button:hover { background: var(--blue-soft); }
+.history-word { margin-right: var(--space-1); color: var(--blue-text); font-size: 11px; font-weight: 700; white-space: nowrap; }
+@media (min-width: 900px) {
+  #connectedTableRefreshState.resting, #connectedTableRefreshState.querying { position: absolute; width: 1px; height: 1px; margin: 0; clip-path: inset(50%); }
+  /* The button shows its name or a state worth reading, never both: together they wrap the toolbar. */
+  .history-word:has(~ #connectedTableRefreshState:not(.resting, .querying)) { display: none; }
+}
 .refresh-state-button:hover #connectedTableRefreshState { text-decoration: underline; }
 .run-history-dialog { width: min(420px, calc(100vw - 32px)); }
 .run-history-list { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; max-height: calc(var(--dock-height, 70vh) - 176px); overflow: auto; }
@@ -2201,6 +2209,8 @@ body:has(#welcome:not([hidden])) #savedState { display: none; }
 td.pivot-value .pivot-covers { margin-left: var(--space-1); color: var(--text-muted); font-size: 10px; font-weight: 500; }
 
 /* A list formula cut at its most rows: an ellipsis at the bottom right of its cell. */
+#gridWrap .cut-pasted { box-shadow: inset 3px 0 0 var(--amber-73); }
+.restrict-reason { display: grid; gap: var(--space-1); margin: var(--space-3) 0 var(--space-2); font-size: 12px; text-align: left; }
 .covers-part.list-cut { inset: auto 2px 0 auto; line-height: 1; font-size: 12px; font-weight: 700; }
 
 /* A column's values, dragged into the order they sort in. */

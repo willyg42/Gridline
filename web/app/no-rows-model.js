@@ -21,9 +21,13 @@ export function noRowsView({ search = "", filters = [], columns = [], latest = "
 // dateFilterColumn is the date column of the first date filter, or "".
 export const dateFilterColumn = (filters = [], columns = []) => filters.find((filter) => columns.find((column) => column.key === filter.column)?.type === "date")?.column || "";
 
-// dataEndsOn says a table's last day as a sentence, or "" when not known.
+// dataEndsOn says where a table's data ends as a sentence, from its last day
+// or, for monthly figures, its last month (endDay); "" when not known.
 function dataEndsOn(latest) {
-	return /^\d{4}-\d{2}-\d{2}/.test(latest) ? ` The data ends ${new Date(`${latest.slice(0, 10)}T00:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}.` : "";
+	if (!/^\d{4}-\d{2}(-\d{2}|$)/.test(latest)) return "";
+	const monthly = latest.length === 7;
+	const shown = new Date(`${monthly ? `${latest}-01` : latest.slice(0, 10)}T00:00:00`).toLocaleDateString("en-US", monthly ? { month: "short", year: "numeric" } : { month: "short", day: "numeric", year: "numeric" });
+	return ` The data ends ${monthly ? "with " : ""}${shown}.`;
 }
 
 // readNoData says whether an empty pivot's filters keep no data at all, rather

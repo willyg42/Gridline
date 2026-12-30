@@ -292,7 +292,9 @@ the source table.
   email or report sheet. A notice over the table names the columns, and its
   **Details** (also File › Restricted for everyone…) lists who changed what and
   lifts a rule. On your own computer you may set these; on a hosted Gridline only
-  the data stewards its operator named. It governs Gridline only, not Snowflake:
+  the data stewards its operator named. Before you confirm, the dialog names the
+  scheduled exports that use the column (everybody's, with who made each), and
+  takes an optional reason, which the audit log keeps. It governs Gridline only, not Snowflake:
   anyone Snowflake gives the column can still read it there, views and copies of
   the table are not covered, a calculated column built from it is left out with
   it (and a formula that reads that column shows #REF!) until the rule is lifted,
@@ -1846,7 +1848,9 @@ values are too close for one to tell apart ($6.1383T, $6.1382T). A new bar
 chart starts with **Show data labels** ticked when it has up to 12 bars, or
 bars within 5% of each other, which on an axis from zero look the same
 height; a note under the tick box says so, and that a **Minimum** under
-Vertical axis shows the differences larger. Bars widen to hold their labels, and where those still meet, every
+Vertical axis shows the differences larger. A bar chart that sets two periods
+side by side (Aug beside Sep, as **Compare with the previous month** draws)
+writes the change above each pair (*−2.9%*) and keeps its axis at zero. Bars widen to hold their labels, and where those still meet, every
 second one sits a line higher; when fewer than half fit, none is drawn, and a
 note under **Show data labels** says so. Axes
 tick at round values; bars always stand on zero, and a line whose values sit
@@ -2016,8 +2020,9 @@ desktop app, after **File › Save**, it autosaves to that file.
     A range that stops above the list's last row is just the cells it names.
     Copying a cut list to its foot says it is cut, and so does pasting those
     cells: values pasted from it total only the rows that were copied. Those cells
-    keep that mark in the workbook, and a formula that reads them is marked **…**,
-    on screen, under the rows of **Export view as CSV** and in a scheduled
+    keep that mark in the workbook, have an amber edge, and a formula that reads
+    them is marked **…** and edged too; the status bar says when a selection
+    includes them. This shows on screen, under the rows of **Export view as CSV** and in a scheduled
     sheet's file record and email. Typing over a cell takes its mark off.
     A list copied together with the cells it fills, such as a whole column of
     it, is pasted as values, the formula's own cell too.
@@ -2462,7 +2467,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   opening the file. A pivot with months (or other periods) across, or as its
   outer row field, first gives the latest complete one (*Sep 2026, the latest
   complete period*), and where the data ends when the run's own read of the
-  dates tells: *(the data ends Oct 27, 2026)*. When the data stops so long
+  dates tells: *(the data ends Oct 27, 2026)*, or for monthly figures *(the
+  data ends with Oct 2026)*. When the data stops so long
   before the run that a whole period is missing, the email opens by saying so:
   *NOTE: the data ends Oct 27, 2026, 61 days before this run*. A file of rows
   says the same in its email and record. When a later
@@ -2784,10 +2790,12 @@ closes open settings.
   read yet, **Find where the data ends** asks before it reads the table.
 - **Data freshness** shows when the rows on screen were read and when the table
   last changed. It also says where the data ends when that is more than a month
-  ago (*Latest data Oct 27, 2026*): for a table this is read with its first rows,
+  ago (*Latest data Oct 27, 2026*; monthly figures end with their month,
+  *Latest data Oct 2026*, and count as old from its last day, as emails and
+  files say too): for a table this is read with its first rows,
   from its first date column; a very large view says it once a pivot by a date
   has read the dates. A blank sheet whose formulas read a table names the
-  table in its heading (with the same note when known) and says when the latest
+  table in its heading (after the same note when known) and says when the latest
   read was; Query history has each query ID.
 - **As of** (above the grid) reads a table as Snowflake held it at an earlier
   time, up to 90 days back and only as far as the table's history reaches. The
@@ -2815,7 +2823,7 @@ closes open settings.
 - **SQL** shows the statement Snowflake ran for the current view, its query ID
   and timing, with Copy. The app builds that SQL itself; the browser never sends
   SQL.
-- **Query history** opens from the refresh time beside SQL and lists this
+- **Query history** opens from **History**, beside SQL, and lists this
   session's views of the table, newest first: what ran (sort, filters, search
   or pivot), when, how long it took, how many rows it
   covered and its query ID, with Copy and, when you are signed in, a link to the
@@ -2827,7 +2835,7 @@ closes open settings.
   all its reads and their time (*Copied 10,000 rows · 37 reads*). A sheet whose
   formulas read another worksheet's table lists those reads as *from* that
   worksheet; a blank sheet has its own Query history for them, opened from the
-  query time in the same place. A pivot compared with another table lists that
+  **History** button. A pivot compared with another table lists that
   table's read too (*Compare with SALES_TARGETS*), and a read or question that
   failed is listed with the message it failed with. Every entry shows its estimated credits (query
   time × the warehouse size's rate, not a bill), and a pivot's time covers all

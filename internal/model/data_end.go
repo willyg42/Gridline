@@ -11,6 +11,9 @@ import (
 type DataEnd struct {
 	Day    string
 	Period string
+	// Monthly says the figures are monthly (every date the first of a month),
+	// so they end with a month, and Day is its last day.
+	Monthly bool
 	// Filtered says other filters or a search narrowed the rows read, so the
 	// day is the last of those rows, not of the table's.
 	Filtered bool
@@ -35,7 +38,7 @@ func DataEndOf(periods WholePeriods, filters []Filter, search string, today time
 		// The last figure stands for its whole month.
 		last = periodEnd(periodStart(last, "month"), "month")
 	}
-	end := &DataEnd{Day: last.Format(isoDay), Period: kept.Period, Filtered: search != ""}
+	end := &DataEnd{Day: last.Format(isoDay), Period: kept.Period, Monthly: kept.Monthly, Filtered: search != ""}
 	for _, filter := range filters {
 		if !strings.EqualFold(filter.Column, kept.Column) {
 			end.Filtered = true

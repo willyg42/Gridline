@@ -9,7 +9,7 @@ import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { elements } from "./elements.js";
 import { state } from "./state.js";
 import { agoText, number } from "./format.js";
-import { endSpans, knownTableSpans } from "./partial-periods.js";
+import { coveredSpan, endSpans, knownTableSpans } from "./partial-periods.js";
 import { readTableEnd } from "./data-end.js";
 import { shownRead } from "./pivot-steps.js";
 import { activeConnectedTable, tableReadKey } from "./workbook-access.js";
@@ -38,11 +38,14 @@ export { agoText };
 // freshnessDisplay says how old the data on screen is and when its table changed.
 // latestDataNote says where the data ends when that is more than a month
 // before today, from the date spans a pivot reads ("Latest data Oct 27, 2026 ·
-// 59 days ago"), so "last month" is not read as data that is not there.
-// Empty when the data is recent or no date field is used.
+// 59 days ago", or "Latest data Oct 2026 · 60 days ago" for monthly figures,
+// counted from the month's last day), so "last month" is not read as data that
+// is not there. Empty when the data is recent or no date field is used.
 export function latestDataNote(spans, nowMs) {
-	const last = (spans || []).map((span) => String(span?.last || "").slice(0, 10)).filter((day) => /^\d{4}-\d{2}-\d{2}$/.test(day)).sort().at(-1);
-	if (!last) return "";
+	const [span] = (spans || []).map(coveredSpan).filter((each) => /^\d{4}-\d{2}-\d{2}/.test(String(each?.last || "")))
+		.sort((left, right) => String(right.last).localeCompare(String(left.last)));
+	if (!span) return "";
+	const last = String(span.last).slice(0, 10);
 	const ends = Date.parse(`${last}T00:00:00`);
 	// Calendar days, from today's local date: elapsed hours would count a
 	// day an hour early across a clock change (59 days at 11 PM read as 60).
@@ -50,7 +53,7 @@ export function latestDataNote(spans, nowMs) {
 	const [year, month, day] = last.split("-").map(Number);
 	const days = Math.round((Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) - Date.UTC(year, month - 1, day)) / 86_400_000);
 	if (!(days > 31)) return "";
-	const shown = new Date(ends).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+	const shown = new Date(ends).toLocaleDateString("en-US", span.monthStarts ? { month: "short", year: "numeric" } : { month: "short", day: "numeric", year: "numeric" });
 	return `Latest data ${shown} · ${days} days ago`;
 }
 

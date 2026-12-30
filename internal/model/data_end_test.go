@@ -43,7 +43,7 @@ func TestWhereAPivotsDataEndsIsKnownOnlyWhenNoFilterCutIt(t *testing.T) {
 		t.Errorf("no dates read: %+v", *end)
 	}
 	monthly := WholePeriodsOf([]string{"month@month"}, []DateSpan{{Column: "month", First: "2025-01-01", Last: "2026-10-01", MonthStarts: true}})
-	if end := DataEndOf(monthly, nil, "", today); end == nil || end.Day != "2026-10-31" {
+	if end := DataEndOf(monthly, nil, "", today); end == nil || end.Day != "2026-10-31" || !end.Monthly {
 		t.Errorf("a monthly figure covers its month: %+v", end)
 	}
 }

@@ -57,4 +57,7 @@ export function pastedCutRead(key) {
 }
 
 const counted = (rows) => rows.toLocaleString("en-US");
+export const pastedBlockNote = (rows) => `Pasted from a list cut to its first ${counted(rows)} rows: not all of the list`;
+// The status bar adds this to the figures of a selection that takes any in.
+export const pastedSummaryNote = "Includes cells pasted from a cut list: not a total of all of it";
 export const pastedCutNote = (rows) => `Reads cells pasted from a list cut to its first ${counted(rows)} rows: not a total of all of it`;

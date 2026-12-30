@@ -30,7 +30,7 @@ import { fitFigures, forgetFigures, isFigure, noteFigure, refitCutColumn } from 
 import { openFilterPanel } from "./filters-panel.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
 import { formatForCell, formulaCellKey, formulaForCell, getCellValue, errorReason, isEstimate, sheetCellNotes, storedNoteForCell, typedTotalNote, valueForCell, formulaColumns, listAt, listNote, spilledAt, coveredNote, hiddenReadNote, holdingRows, restrictedUseNote, heldNote } from "./cell-values.js";
-import { pastedCutNote, pastedCutRead } from "./cut-pasted.js";
+import { pastedBlockNote, pastedCutNote, pastedCutRead } from "./cut-pasted.js";
 import { noteMeta, noteOverdue, noteStatus, noteText } from "./cell-notes-model.js";
 import { invalidMark } from "./validation.js";
 import { traceClasses } from "./trace.js";
@@ -571,6 +571,13 @@ function buildRow(rowData, rowIndex, window, paint = null) {
 		if (formula && listAt(rowIndex, columnIndex)?.cut) cell.append(cutMark(listNote(rowIndex, columnIndex)));
 		const pasted = formula ? pastedCutRead(formulaCellKey(rowIndex, columnIndex)) : 0;
 		if (pasted) cell.append(cutMark(pastedCutNote(pasted)));
+		// A block pasted from a cut list, and a total over it, are edged: the
+		// "…" alone is easily missed.
+		const fromCut = pasted || formatForCell(rowIndex, columnIndex)?.cutList;
+		if (fromCut) {
+			cell.classList.add("cut-pasted");
+			if (!pasted) cell.title = [cell.title, pastedBlockNote(fromCut)].filter(Boolean).join("\n");
+		}
 		// In a general column a number lines up on the right, as a typed text stays on the left.
 		if (column.type === "general" && typeof value === "number") cell.classList.add("general-number");
 		if (isFigure(value, cell.textContent, column.type, cellFormat)) noteFigure(columnIndex, cell);
