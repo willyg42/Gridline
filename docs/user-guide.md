@@ -486,12 +486,16 @@ selection.
   pairs and keep only the rows that meet them all:
   `=SUMIFS(E:E, C:C, "West", H:H, "Open")`. The range to add or average comes
   first. The ranges are all whole columns or all the same size.
-- One condition may be several values, as a range of cells (`A10:A15`, such as a
-  spilled list) or typed as `{"West","East"}`: put SUM (or MAX, AVERAGE and the
-  like) around it, as `=SUM(SUMIFS(E:E, C:C, {"West","East"}))`. By itself a cell
-  shows `#VALUE!`, as it holds one value; for one figure each, point each formula
-  at one cell and fill it down. A scheduled sheet takes one value per condition.
-  A range given where one value is taken, such as `=LEN(A1:A3)`, is `#VALUE!` too.
+- One condition may be several values, as a range of cells (`A10:A15`), a
+  spilled list (`C1#`) or typed as `{"West","East"}`. As the whole formula on a
+  blank sheet, `=SUMIFS(E:E, C:C, C1#)` gives one figure for each value, listed
+  down the cells below (across, for a condition typed across a row); SUMIF,
+  COUNTIF, COUNTIFS, AVERAGEIF, AVERAGEIFS, MAXIFS and MINIFS do the same, for
+  up to 500 values. Put SUM (or MAX, AVERAGE and the like) around it for one
+  figure of them all, as `=SUM(SUMIFS(E:E, C:C, {"West","East"}))`. Anywhere
+  else a cell holds one value and shows `#VALUE!`. A scheduled sheet takes one
+  value per condition. A range given where one value is taken, such as
+  `=LEN(A1:A3)`, is `#VALUE!` too.
 - **MAXIFS** and **MINIFS** give the largest or smallest value whose row meets
   every condition, written as for SUMIFS: `=MAXIFS(E:E, C:C, "West")`. With no
   number meeting them they are 0.
@@ -502,10 +506,15 @@ selection.
   every row in the filters and search on screen, in Snowflake, and return the
   first match in the order on screen; sort the table if several rows match and
   the first one matters. Across the whole table VLOOKUP needs FALSE (an exact
-  match), and MATCH and **XMATCH** (which matches exactly unless told
-  otherwise) give a position within ranges, or work inside INDEX (below). Over a
-  whole column neither gives a position of its own: `=COUNTIF(A:A, "West")` says
-  whether a value is there, and XLOOKUP reads another column of its row. XLOOKUP finds exact matches from
+  match). MATCH and **XMATCH** (which matches exactly unless told
+  otherwise) give a position within ranges. Over a whole column,
+  `=MATCH("West", C:C, 0)` or `=XMATCH("West", C:C)` gives the row's place,
+  counted from 1 in the order on screen. A table whose rows are in no fixed
+  order has no places, so the cell says to sort that sheet first;
+  `=ISNUMBER(MATCH("West", C:C, 0))`, which only asks whether the value is
+  there, works either way. The demo numbers its large table only in its own
+  order, unfiltered. **HLOOKUP** searches the first row of a range of cells and
+  returns the value in another row of that column. XLOOKUP finds exact matches from
   the first row down; its match and search modes for the next smaller or larger
   value, wildcards or the last match show `#VALUE!`, and selecting the cell says
   so. No match shows `#N/A`, or XLOOKUP's fourth argument, and only when every
@@ -976,7 +985,12 @@ text, …)`, where a calculated column needs `TRUE` or `FALSE` written out.
 range past the loaded rows, here or on another worksheet, one column at a time:
 Snowflake works them out over every row, as Column statistics does. It gives an
 estimate, so the cell reads *≈ $29,500.20* and its tooltip says so; the demo's
-are exact. `STDEV.S` and `VAR.S` (or `STDEV` and `VAR`) give the standard
+are exact. To take only the rows that meet a condition, give one of them
+`FILTER` or `IF`: `=MEDIAN(FILTER(E:E, C:C="West"))` and
+`=MEDIAN(IF(C:C="West", E:E))` are the same, over every row of the table (blank
+cells are left out). So are PERCENTILE, QUARTILE, LARGE, SMALL, STDEV and VAR.
+A table whose pivot hides small groups refuses these from another sheet, as it
+does any figure of some of its rows. `STDEV.S` and `VAR.S` (or `STDEV` and `VAR`) give the standard
 deviation and variance of a sample, `STDEV.P` and `VAR.P` those of a whole
 population, and `COUNTA` counts the cells that are not blank, text included.
 They too take whole columns and long ranges, here or on another worksheet, and
@@ -984,6 +998,13 @@ are exact. `SUMPRODUCT(range1, range2, …)` works over loaded cells and ranges,
 and over whole columns of one table, as `SUMPRODUCT(E:E, F:F)` or
 `SUM(E:E*F:F)`, which Snowflake multiplies row by row. Other arithmetic on whole
 columns is `#VALUE!`.
+Cells also take `SQRT`, `EXP`, `LN`, `LOG`, `LOG10`, `PI`, `TRUNC`, `MROUND`,
+`PRODUCT`, `QUOTIENT`, `GEOMEAN`, `MODE`, `RANK.AVG`, `CORREL`, `SLOPE`,
+`INTERCEPT`, `FORECAST`; `NPV`, `IRR`, `PMT`, `PV`, `FV`; `NA`, `IFNA`, `ISNA`,
+`ISERR`, `ISERROR`, `ISTEXT`, `ISEVEN`, `ISODD`, `XOR`; `EXACT`,
+`CONCATENATE`, `REPT`, `REPLACE`, `SEARCH`; `WORKDAY`, `COLUMNS` and
+`COUNTBLANK`. Calculated columns do not take them.
+
 So do the ranking functions: `RANK(number, range, [order])` (1 is the
 largest, or the smallest with order 1; ties share a rank), `LARGE(range, k)`
 and `SMALL(range, k)`, which also take a whole column or a long range for k up
@@ -1081,6 +1102,9 @@ starts it again.
   (`"Active"`, matched without case), a number, a comparison (`">=40"`,
   `"<>Closed"`), `""` for blank or `"<>"` for not blank. It matches a whole
   value: `*` and `?` are not wildcards here. A SUMIF that matches no row is 0.
+  `COUNTIFS` counts the rows that meet several conditions, such as
+  `=COUNTIFS([Department], [Department], [Status], "Active")`, the active people
+  in the row's own department.
   These work out over a part of the table without a filter.
   They read every row of the table, whatever the sheet's search and filters (as a
   spreadsheet's formula counts the rows a filter hides), so filtering on a rank keeps

@@ -2,7 +2,9 @@ package snowflake
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/snowflakedb/gosnowflake/v2"
@@ -31,7 +33,15 @@ func (provider *Provider) Lookup(parent context.Context, spec model.QuerySpec, r
 
 // lookupOne looks up one value, over a definition inKeyOrder has been over.
 func (provider *Provider) lookupOne(parent context.Context, spec model.QuerySpec, request model.LookupRequest) (model.LookupResult, error) {
-	query, args, err := provider.lookupQuery(spec, request)
+	build, returned := provider.lookupQuery, len(request.Returns)
+	if request.Position {
+		// The place comes after the row's values.
+		build, returned = provider.lookupPositionQuery, returned+1
+	}
+	query, args, err := build(spec, request)
+	if errors.Is(err, errNoOrder) {
+		return model.LookupResult{Unavailable: true, Reason: err.Error()}, nil
+	}
 	if err != nil {
 		return model.LookupResult{}, err
 	}
@@ -45,7 +55,7 @@ func (provider *Provider) lookupOne(parent context.Context, spec model.QuerySpec
 	defer rows.Close()
 	result := model.LookupResult{}
 	if rows.Next() {
-		values, err := scanRowValues(rows, len(request.Returns))
+		values, err := scanRowValues(rows, returned)
 		if err != nil {
 			return model.LookupResult{}, err
 		}
@@ -53,6 +63,13 @@ func (provider *Provider) lookupOne(parent context.Context, spec model.QuerySpec
 			values[index] = normalizeSnowflakeValue(value)
 		}
 		result = model.LookupResult{Found: true, Values: values}
+		if request.Position {
+			place, err := strconv.ParseInt(fmt.Sprint(values[returned-1]), 10, 64)
+			if err != nil {
+				return model.LookupResult{}, fmt.Errorf("read the row's place from Snowflake: %w", err)
+			}
+			result.Values, result.Position = values[:returned-1], place
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return model.LookupResult{}, fmt.Errorf("look the value up in Snowflake: %w", err)
@@ -80,21 +97,65 @@ func (provider *Provider) lookupQuery(spec model.QuerySpec, request model.Lookup
 	if err != nil {
 		return "", nil, err
 	}
-	text := lookupText(expression)
-	var match string
-	var value any
-	switch typed := request.Value.(type) {
-	case float64:
-		match, value = fmt.Sprintf("COALESCE(TRY_TO_DOUBLE(%s) = ?, FALSE)", text), typed
-	default:
-		match, value = fmt.Sprintf("LOWER(%s) = LOWER(?)", text), strings.TrimSpace(fmt.Sprint(typed))
-	}
+	match, value := lookupMatch(expression, request.Value)
 	order := provider.rowOrderSQL(plan, spec)
 	if order != "" {
 		order = "\nORDER BY " + order
 	}
 	query := "SELECT " + strings.Join(selected, ", ") + "\n" + plan.baseSQL + "\n  AND " + match + order + "\nLIMIT 1"
 	args = append(append(append(append(args, plan.whereArgs...), matchArgs...), value), plan.windowArgs...)
+	return query, args, nil
+}
+
+// lookupMatch is the condition that a cell equals a looked-up value.
+func lookupMatch(expression string, wanted any) (string, any) {
+	text := lookupText(expression)
+	if number, ok := wanted.(float64); ok {
+		return fmt.Sprintf("COALESCE(TRY_TO_DOUBLE(%s) = ?, FALSE)", text), number
+	}
+	return fmt.Sprintf("LOWER(%s) = LOWER(?)", text), strings.TrimSpace(fmt.Sprint(wanted))
+}
+
+// errNoOrder is why a row of a table in no order has no place.
+var errNoOrder = errors.New("its rows are in no fixed order, so a row has no place among them; sort that sheet first")
+
+// lookupPositionQuery finds the first matching row (or with Last, the last) and
+// its place among all the rows of the view, numbered in the order of its pages.
+// A view in no order has no place to give.
+func (provider *Provider) lookupPositionQuery(spec model.QuerySpec, request model.LookupRequest) (string, []any, error) {
+	plan, err := provider.buildOffsetQueryPlan(spec)
+	if err != nil {
+		return "", nil, err
+	}
+	order := provider.rowOrderSQL(plan, spec)
+	if order == "" {
+		return "", nil, errNoOrder
+	}
+	resolve, err := provider.columnExpressions(spec)
+	if err != nil {
+		return "", nil, err
+	}
+	selected, args, err := lookupReturns(resolve, request.Returns)
+	if err != nil {
+		return "", nil, err
+	}
+	expression, _, matchArgs, err := resolve(request.Column)
+	if err != nil {
+		return "", nil, err
+	}
+	match, value := lookupMatch(`GRIDLINE_KEY`, request.Value)
+	outer := make([]string, len(request.Returns)+1)
+	for index := range request.Returns {
+		outer[index] = fmt.Sprintf("C%d", index)
+	}
+	outer[len(request.Returns)] = "GRIDLINE_ROW"
+	direction := ""
+	if request.Last {
+		direction = " DESC"
+	}
+	query := "SELECT " + strings.Join(outer, ", ") + "\nFROM (\nSELECT " + strings.Join(selected, ", ") + ", " + expression + " AS GRIDLINE_KEY, ROW_NUMBER() OVER (ORDER BY " + order + ") AS GRIDLINE_ROW\n" +
+		plan.baseSQL + "\n)\nWHERE " + match + "\nORDER BY GRIDLINE_ROW" + direction + "\nLIMIT 1"
+	args = append(append(append(append(args, matchArgs...), plan.windowArgs...), plan.whereArgs...), value)
 	return query, args, nil
 }
 

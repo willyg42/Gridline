@@ -186,7 +186,7 @@ test("INDEX with MATCH and COUNTUNIQUE ask Snowflake one structured question eac
 		assert.deepEqual(asked.map(([kind, { when, ...body }]) => [kind, body]), [
 			["lookup", { column: "id", value: "K900", returns: ["net"] }], ["totals", { columns: ["id"], distinct: true }],
 		]);
-		assert.match((await show(`=MATCH("K900", ${from}A:A, 0)`)).reason, /asks MATCH for a position in a whole column/);
+		assert.match((await show(`=MATCH("K900", ${from}A:A)`)).reason, /asks MATCH for the nearest value in a whole column/);
 		assert.equal(asked.length, 2, "nothing is read for a formula that is refused");
 		forgetSheetTotals();
 		forgetColumnTotals();

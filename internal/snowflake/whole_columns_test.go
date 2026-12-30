@@ -138,3 +138,22 @@ func TestSumifCriteriaSayWhatTheyTake(t *testing.T) {
 		}
 	}
 }
+
+func TestCountifsIsOneWindowOverTheRowsMeetingEveryCondition(t *testing.T) {
+	db, fake := fakesql.New(t, fakesql.Response{Match: "LIMIT", Columns: []string{"REGION", "n"}})
+	provider := pivotTestProvider(db)
+	spec := model.QuerySpec{Limit: 250, Columns: []string{"region", "n"}, CalculatedColumns: []model.CalculatedColumnSpec{
+		{Key: "n", Name: "N", Expression: `=COUNTIFS([REGION], [REGION], [NET_SALES], ">=1000")`, Type: "number"},
+	}}
+	if _, err := provider.Query(context.Background(), spec); err != nil {
+		t.Fatal(err)
+	}
+	call := fake.LastCall()
+	want := `COUNT(IFF((NOT ("REGION" IS NULL OR TRIM(TO_VARCHAR("REGION")) = '')) AND (TRY_TO_DOUBLE(TRIM(TO_VARCHAR("NET_SALES"))) >= ?), 1, NULL)) OVER (PARTITION BY "REGION")`
+	if !strings.Contains(call.Query, want) {
+		t.Fatalf("missing %q in:\n%s", want, call.Query)
+	}
+	if args := call.ArgValues(); len(args) == 0 || args[0] != 1000.0 {
+		t.Fatalf("arguments: %v", args)
+	}
+}

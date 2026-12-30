@@ -626,7 +626,7 @@ test("a lookup in whole columns of another sheet asks there, and what lookups do
 	assert.deepEqual(['=XLOOKUP("x", Big!A:A, Big!E:E)', '=XLOOKUP("z", Big!A:A, Big!E:E, "none")', '=VLOOKUP("x", Big!A:E, 5, FALSE)', '=XLOOKUP("y", Small!A:A, Small!E:E)'].map(run), [42, "none", 42, 2]);
 	assert.deepEqual(asked, [{ column: "A", value: "x", returns: ["E"], sheet: "Big" }, { column: "A", value: "z", returns: ["E"], sheet: "Big" }, { column: "A", value: "x", returns: ["E"], sheet: "Big" }]);
 	assert.equal(run('=XLOOKUP("x", Big!A:A, Other!E:E)'), "#VALUE!", "a row of one table has no place in another");
-	const modes = ['=XLOOKUP(2, A:A, E:E, 0, -1)', '=XLOOKUP(2, A1:A3, E1:E3, 0, 1)', '=XLOOKUP("R*", A:A, E:E, 0, 2)', '=XLOOKUP(2, A:A, E:E, 0, 0, -1)', "=VLOOKUP(2, A:E, 2)", "=MATCH(2, A:A, 0)"];
+	const modes = ['=XLOOKUP(2, A:A, E:E, 0, -1)', '=XLOOKUP(2, A1:A3, E1:E3, 0, 1)', '=XLOOKUP("R*", A:A, E:E, 0, 2)', '=XLOOKUP(2, A:A, E:E, 0, 0, -1)', "=VLOOKUP(2, A:E, 2)", "=MATCH(2, A:A)"];
 	assert.deepEqual(modes.map(run), Array(6).fill("#VALUE!"), "never a wrong answer or #N/A");
 	assert.equal(refused.length, 6);
 	assert.match(refused[0], /finds exact matches only/);
@@ -679,9 +679,9 @@ test("INDEX with MATCH over whole columns is the lookup XLOOKUP is", () => {
 	assert.equal(run("=INDEX(Orders!E:E, MATCH(3, Small!A:A, 0))"), "Orders E3");
 	assert.equal(run('=INDEX(C:D, MATCH("x", A:A, 0), 3)'), "#REF!");
 	asked.length = 0;
-	// Only as the whole of INDEX's row, exactly matched, on one table.
-	for (const formula of ['=MATCH("x", A:A, 0)', '=INDEX(E:E, MATCH("x", A:A, 0) + 1)', '=INDEX(E:E, MATCH("x", A:A))', '=INDEX(Orders!E:E, MATCH("x", A:A, 0))', '=INDEX(Small!E:E, MATCH("x", Orders!A:A, 0))', '=INDEX(E:E, 1, MATCH("x", A:A, 0))']) assert.equal(run(formula), "#VALUE!", formula);
-	assert.equal(refused.length, 6);
+	// Only exactly matched, and on one table.
+	for (const formula of ['=INDEX(E:E, MATCH("x", A:A))', '=INDEX(Orders!E:E, MATCH("x", A:A, 0))', '=INDEX(Small!E:E, MATCH("x", Orders!A:A, 0))']) assert.equal(run(formula), "#VALUE!", formula);
+	assert.equal(refused.length, 3);
 	assert.deepEqual(asked, []);
 });
 
@@ -748,12 +748,24 @@ test("columns multiplied together over loaded cells count text and blanks as not
 	assert.equal(evaluateFormulaExpression("=SUMPRODUCT(E:E,F:F)", cells), 20);
 });
 
-test("XMATCH matches exactly, and a whole column's position says what to use instead", () => {
+test("MATCH and XMATCH give the place of a value in a whole column, asked where the data lives", () => {
 	const why = [];
+	const asked = [];
 	const column = { wholeColumns: { start: "C", end: "C" } };
-	const options = { range: () => column, refused: (reason) => why.push(reason), lookup: () => ({ found: false }) };
-	assert.equal(evaluateFormulaExpression('=XMATCH("x", C:C)', options), "#VALUE!");
-	assert.match(why.at(-1).detail, /=COUNTIF\(C:C, "x"\).*=XLOOKUP\("x", C:C, A:A\)/);
+	const options = { range: () => column, refused: (reason) => why.push(reason), lookup: (question) => (asked.push(question), question.value === "x" ? { found: true, values: ["x"], position: 7 } : { found: false }) };
+	assert.equal(evaluateFormulaExpression('=XMATCH("x", C:C)', options), 7);
+	assert.equal(evaluateFormulaExpression('=MATCH("x", C:C, 0) + 1', options), 8);
+	assert.equal(evaluateFormulaExpression('=XMATCH("x", C:C, 0, -1)', options), 7);
+	assert.deepEqual(asked.map((question) => [question.position, question.last]), [[true, undefined], [true, undefined], [true, true]]);
+	assert.equal(evaluateFormulaExpression('=MATCH("y", C:C, 0)', options), "#N/A");
+	// Whether it is there needs no place, so none is asked for.
+	asked.length = 0;
+	assert.equal(evaluateFormulaExpression('=ISNUMBER(MATCH("x", C:C, 0))', options), true);
+	assert.equal(evaluateFormulaExpression('=ISNA(MATCH("y", C:C, 0))', options), true);
+	assert.deepEqual(asked.map((question) => question.position), [undefined, undefined]);
+	// A table whose rows are in no order has no place to give.
+	assert.equal(evaluateFormulaExpression('=MATCH("x", C:C, 0)', { range: () => column, refused: (reason) => why.push(reason), lookup: () => ({ found: true, values: ["x"] }) }), "#VALUE!");
+	assert.match(why.at(-1).summary, /cannot number the rows/);
 	const cells = ["b", "a", "b"];
 	cells.width = 1;
 	assert.equal(evaluateFormulaExpression('=XMATCH("b", A1:A3)', { range: () => cells }), 1);

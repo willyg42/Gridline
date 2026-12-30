@@ -20,6 +20,10 @@ type LookupRequest struct {
 	// down needs, in place of Value: all of them text, or all numbers. The
 	// result's Each answers them in this order.
 	Values []any `json:"values,omitempty"`
+	// Position asks too where the row is, counted from 1 in the order of the
+	// pages, as MATCH and XMATCH do; with Last, the last matching row.
+	Position bool `json:"position,omitempty"`
+	Last     bool `json:"last,omitempty"`
 }
 
 // LookupResult is the matching row's values, in the order of Returns. Found
@@ -32,6 +36,8 @@ type LookupResult struct {
 	Unavailable bool   `json:"unavailable,omitempty"`
 	Reason      string `json:"reason,omitempty"`
 	QueryID     string `json:"queryId,omitempty"`
+	// Position is the found row's place, when the request asked for it.
+	Position int64 `json:"position,omitempty"`
 	// Each answers the request's Values, one each.
 	Each []LookupResult `json:"each,omitempty"`
 }
@@ -56,6 +62,12 @@ func (request *LookupRequest) Validate() error {
 	}
 	if err := request.validateValues(); err != nil {
 		return err
+	}
+	if request.Position && len(request.Values) > 0 {
+		return errors.New("a row's place is asked for one value at a time")
+	}
+	if request.Last && !request.Position {
+		return errors.New("only a row's place is asked from the last")
 	}
 	if len(request.Returns) == 0 {
 		return errors.New("choose the column to return")

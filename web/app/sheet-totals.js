@@ -246,10 +246,10 @@ export function otherSheetConditional({ sheet, conditions, sum, through = sum, r
 // otherSheetLookup answers XLOOKUP and VLOOKUP over whole columns of another
 // worksheet: { found, values } of the first row, in that worksheet's order and
 // among the rows it shows, whose column equals the value.
-export function otherSheetLookup({ sheet, column, value, returns, everyRow = false }) {
+export function otherSheetLookup({ sheet, column, value, returns, position = false, last = false, everyRow = false }) {
 	const { worksheet, table, keyOf, calculated, warehouse } = columnsOf(sheet, "looks a value up in a column");
 	if (sheet !== state.activeWorksheetId) refuseRows(table.source);
-	const question = { column: keyOf(column), value: lookedUp(value), returns: returns.map(keyOf) };
+	const question = { column: keyOf(column), value: lookedUp(value), returns: returns.map(keyOf), ...(position ? { position } : {}), ...(last ? { last } : {}) };
 	if (!warehouse && [question.column, ...question.returns].some((key) => calculated.has(key))) throw notSearched("that table's calculated columns are worked out for its loaded rows only", worksheet.name);
 	const query = sheetQuery(table, state.worksheets, everyRow);
 	const key = JSON.stringify(["lookup", sheet, table.connection || "", table.asOf || "", query, question]);
@@ -298,14 +298,16 @@ function listOfSheet(plan) {
 // otherSheetListTotals is the totals of every row of a list that is only
 // chosen, filtered and sorted, worked out by Snowflake over the list's own
 // filters: of all its rows, however many it shows. `rows` ({ from, to }) totals
-// the first rows of a list cut by TAKE, in its order.
-export function otherSheetListTotals(plan, rows = null, wanted = null) {
+// the first rows of a list cut by TAKE, in its order. `want` is as in
+// wholeColumnTotals: a median or an Nth number of the list's one column.
+export function otherSheetListTotals(plan, rows = null, wanted = null, want = null) {
+	if (isPlace(want) && plan.columns.length > 1) throw oneColumnAtATime();
 	const found = listOfSheet(rows ? plan : { ...plan, sorts: [], take: null });
 	const { worksheet, table, override, columns } = found;
 	// Of only some rows: a filtered list, or the first of one.
-	if ((plan.groups.length || rows) && hidesSmallGroups(state.worksheets, table.source)) throw new Error(hiddenRefusal);
+	if (someRowsWanted(plan.groups, rows, want) && hidesSmallGroups(state.worksheets, table.source)) throw new Error(hiddenRefusal);
 	const query = rows ? found.query : unordered(found.query);
-	const key = JSON.stringify(["list-totals", worksheet.id, table.connection || "", table.asOf || "", query, columns, rows]);
+	const key = JSON.stringify(["list-totals", worksheet.id, table.connection || "", table.asOf || "", query, columns, rows, ...(want ? [want] : [])]);
 	wanted?.add(key);
 	const known = remembered.get(key);
 	if (known?.status === "ready") {
@@ -313,7 +315,7 @@ export function otherSheetListTotals(plan, rows = null, wanted = null) {
 		return known.totals;
 	}
 	if (known) throw sheetError("#VALUE!", { summary: `got no total from ${worksheet.name}: ${String(known.error || known.reason || "that view cannot be totalled").replace(/[.!?]$/, "")}.`, detail: "Press F2 then Enter to ask again." });
-	return askOnce(key, worksheet, scanFacts(table, override), action, (client, signal) => client.totals(found.query, columns, signal, 0, null, rows), { everyRow: override });
+	return askOnce(key, worksheet, scanFacts(table, override), action, (client, signal) => client.totals(found.query, columns, signal, 0, null, rows, want), { everyRow: override });
 }
 
 // labelList says whether a list shows only the headings a pivot would: every

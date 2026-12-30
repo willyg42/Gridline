@@ -26,9 +26,9 @@ import { coverageText, typedCountText } from "./column-totals-model.js";
 import { isBlankSheetSource, placeOf } from "./blank-sheet-model.js";
 import { asShown, asWritten, inSubtotal, isSubtotal } from "./subtotal.js";
 import { activeHiddenReads } from "./hidden-reads.js";
-import { isListFormula, listSpan } from "./list-formula.js";
+import { isEachFormula, isListFormula, listSpan } from "./list-formula.js";
 import { listHooks } from "./list-hooks.js";
-import { cutListError, cutListIn, forgetSpills, pendingAt, placeKey, spillsOf, extentOf } from "./list-spill.js";
+import { cutListError, cutListIn, forgetSpills, pendingAt, placeKey, spillsOf, spillValues, extentOf } from "./list-spill.js";
 
 // formulaColumns are the columns formula letters stand for: those on screen,
 // then any hidden one a formula reads (hidden-reads.js), so hiding a column
@@ -376,6 +376,11 @@ function screenSpills() {
 	const spills = spillsOf({ formulas: state.formulas, values: state.values }, {
 		owner: state.activeWorksheetId,
 		typeOf: columnTypeOf,
+		each: (record, row, column) => {
+			const value = asWritten(() => holdingRows(() => workedOut(record, new Set(), { spill: true })));
+			if (typeof value === "string" && (value.startsWith("#") || value === hiddenRefusal)) throw Object.assign(new Error(value), { reason: errorReason(value, record) || null });
+			return value;
+		},
 		scalar: (text) => {
 			const value = asWritten(() => holdingRows(() => workedOut({ expression: `=${text}` }, new Set())));
 			if (typeof value === "string" && value.startsWith("#")) throw new Error(value);
@@ -389,7 +394,7 @@ function screenSpills() {
 const columnTypeOf = (sheet, letters) => sheetColumnTypes(sheet)?.[columnLettersToIndex(letters)]?.type || "";
 // A blank sheet read from another worksheet has its lists too.
 listHooks.typeOf = columnTypeOf;
-listHooks.spillsFor = (table, scalar) => spillsOf(table, { scalar, typeOf: columnTypeOf });
+listHooks.spillsFor = (table, scalar, each) => spillsOf(table, { scalar, each, typeOf: columnTypeOf });
 
 // growForSpills makes the sheet long and wide enough for the lists on it.
 function growForSpills(spills) {
@@ -939,7 +944,9 @@ function typedHereNote(formula, ranges) {
 
 const evaluateFormula = (formula, stack) => asWritten(() => holdingRows(() => workedOut(formula, stack)));
 
-function workedOut(formula, stack = new Set()) {
+// `spill` works a conditional total with many criteria out for the cells that
+// list it (list-spill.js), as an array.
+function workedOut(formula, stack = new Set(), { spill = false } = {}) {
 	totalledRanges.set(formula, []);
 	coveredSheets.set(formula, new Map());
 	const partial = () => Boolean(state.page.nextCursor || state.page.previousCursor);
@@ -950,9 +957,15 @@ function workedOut(formula, stack = new Set()) {
 	// A column the formula refers to is not on screen (hidden or removed),
 	// here or on the other sheet it reads.
 	if (formula.missing || formula.sheetMissing) return "#REF!";
-	if (isListFormula(formula.expression)) return listValue(formula);
+	// A conditional total with many criteria lists only on a blank sheet; on a
+	// table's sheet it is worked out, and said to give several values.
+	if (!spill && isListFormula(formula.expression) && (isBlankSheetSource(state.source) || !isEachFormula(formula.expression))) return listValue(formula);
 	let approximate = false;
 	const { resolvers, reason } = withReasons({
+		...(spill ? { spill } : {}),
+		// A whole column of this sheet or of another: of a table, or of cells.
+		isTable: (sheet) => !blankSheetTable(findWorksheet(state.worksheets, sheet)),
+		...(isBlankSheetSource(state.source) ? { spillValues: (reference) => spillValues(screenSpills(), reference, state.formulas) } : {}),
 		name: nameReference,
 		reference: (reference) => resolveFormulaReference(reference, stack, formula),
 		isNumber: (reference) => cellHoldsNumber(reference, stack, formula),
@@ -1018,16 +1031,16 @@ function workedOut(formula, stack = new Set()) {
 			return readSheet(sheet, (reader) => reader.lookupColumns(sheet, start, end, stack));
 		},
 		sheetRows: (sheet, start, end, want) => (loadedHere(sheet, start, end) ? resolveFormulaRange(start, end, stack, formula) : sheetRowsTotal(formula, sheet, start, end, stack, want)),
-		list: (argument) => {
+		list: (argument, want) => {
 			readElsewhere();
 			return listHooks.figures(argument, {
-				formulas: state.formulas, record: formula, blank: isBlankSheetSource(state.source),
+				formulas: state.formulas, record: formula, blank: isBlankSheetSource(state.source), spills: screenSpills,
 				scalar: (text) => {
 					const value = asWritten(() => holdingRows(() => workedOut({ expression: `=${text}` }, new Set())));
 					if (typeof value === "string" && value.startsWith("#")) throw new Error(value);
 					return value;
 				},
-			});
+			}, want);
 		},
 		pivotData: (sheet, valueName, pairs) => {
 			readElsewhere();
@@ -1086,7 +1099,7 @@ export function errorReason(value, formula) {
 // back for the formula to search itself: a value that is not among part of the
 // rows may still be in the table, so where Snowflake cannot look, the formula
 // says that and never #N/A.
-function resolveLookupColumns({ column, value, returns }, stack, formula) {
+function resolveLookupColumns({ column, value, returns, position = false, last = false }, stack, formula) {
 	const page = state.page;
 	const indexes = [column, ...returns].map(columnLettersToIndex);
 	if (indexes.some((index) => index < 0 || index >= formulaColumns().length) || !page.rows.length) throw new Error("#REF!");
@@ -1098,7 +1111,7 @@ function resolveLookupColumns({ column, value, returns }, stack, formula) {
 	const warehouse = page.supportsWarehouseFormulas === true;
 	if (indexes.some((index) => formulaColumns()[index].calculated && !warehouse)) throw notSearched("this table's calculated columns are worked out for the loaded rows only");
 	// A number is looked for as a number, as the loaded cells compare it.
-	const question = { column: formulaColumns()[indexes[0]].key, value: lookedUp(value), returns: indexes.slice(1).map((index) => formulaColumns()[index].key) };
+	const question = { column: formulaColumns()[indexes[0]].key, value: lookedUp(value), returns: indexes.slice(1).map((index) => formulaColumns()[index].key), ...(position ? { position } : {}), ...(last ? { last } : {}) };
 	const whole = wholeColumnLookup(question, () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); });
 	unanswered(whole);
 	if (whole?.status === "ready") return whole.totals;

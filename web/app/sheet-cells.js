@@ -632,16 +632,17 @@ function formulaValue(view, stored, cell, stack, outer, row) {
 			return cells.includes(null) ? otherSheetLookup({ ...question, sheet: view.id }) : { cells: cells[0], returns: cells.slice(1) };
 		},
 		refused: (why) => { throw sheetError("#VALUE!", why); },
+		isTable: (sheet) => Boolean(tableOf(findWorksheet(state.worksheets, sheet))),
 		subtotal: asShown,
 		row: () => row,
-		list: (argument) => listHooks.figures(argument, {
+		list: (argument, want) => listHooks.figures(argument, {
 			formulas: null, record: formula, blank: false,
 			scalar: (text) => {
 				const value = evaluateFormulaExpression(`=${text}`, resolvers);
 				if (isErrorValue(value)) throw new Error(value);
 				return value;
 			},
-		}),
+		}, want),
 		shownThen: (sheet) => Boolean(reader.shownThen?.[findWorksheet(state.worksheets, sheet)?.id]),
 		everyRow: (set) => everyRowResolvers(set, view.id),
 		sheetReference: (sheet, reference) => reader.reference(sheet, reference, stack),

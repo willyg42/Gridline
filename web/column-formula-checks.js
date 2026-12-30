@@ -65,6 +65,7 @@
 		SUMIF: [criterion("SUMIF", 'SUMIF([Status], "Active", [Pay])')],
 		AVERAGEIF: [criterion("AVERAGEIF", 'AVERAGEIF([Status], "Active", [Pay])')],
 		COUNTIF: [criterion("COUNTIF", 'COUNTIF([Pay], ">=50000")')],
+		COUNTIFS: [1, 3, 5, 7, 9].map((position) => [position, (text, args) => (args[position - 1]?.startsWith("[") && text.startsWith("[") && same(args[position - 1], text)) || numberIn(text) !== null || (literal(text) !== undefined && !(/[*?~]/.test(literal(text)))), 'COUNTIFS\'s criterion is a value in quotes or a number, without * or ? as wildcards, or the column it tests, for each row\'s own value: COUNTIFS([Department], [Department], [Status], "Active")']),
 		PERCENTILE: [[1, (text) => numberIn(text) !== null && numberIn(text) >= 0 && numberIn(text) <= 1, "PERCENTILE's k is a number from 0 to 1, such as PERCENTILE([Pay], 0.9)"]],
 		QUARTILE: [[1, (text) => [0, 1, 2, 3, 4].includes(numberIn(text)), "QUARTILE's quart is 0 to 4, such as QUARTILE([Pay], 1)"]],
 	};

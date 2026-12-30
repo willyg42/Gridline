@@ -35,7 +35,7 @@
 	// Whole-column functions (RANK([Pay]), [Pay] / SUM([Pay]), WITHIN(…)) read a
 	// column of the whole table, which only the warehouse holds: the browser
 	// shows the values it returns and checks the formula when it is saved.
-	const wholeColumnCall = /\b(?:RANK(?:\.EQ)?|PERCENTRANK(?:\.INC)?|PERCENTILE(?:\.INC)?|QUARTILE(?:\.INC)?|NTILE|MEDIAN|SUMIF|COUNTIF|AVERAGEIF|SUM|AVERAGE|COUNT|WITHIN)\s*\(/i;
+	const wholeColumnCall = /\b(?:RANK(?:\.EQ)?|PERCENTRANK(?:\.INC)?|PERCENTILE(?:\.INC)?|QUARTILE(?:\.INC)?|NTILE|MEDIAN|SUMIF|COUNTIFS|COUNTIF|AVERAGEIF|SUM|AVERAGE|COUNT|WITHIN)\s*\(/i;
 
 	function usesWholeColumns(transformed) {
 		return wholeColumnCall.test(String(transformed || "").replace(/"(?:[^"]|"")*"/g, '""'));
@@ -61,7 +61,7 @@
 
 	// The whole-column functions with the fewest and most arguments each takes,
 	// as the warehouse takes them (internal/formula/whole.go).
-	const wholeArguments = { RANK: [1, 3], PERCENTRANK: [1, 2], MEDIAN: [1, 1], PERCENTILE: [2, 2], QUARTILE: [2, 2], SUM: [1, 1], AVERAGE: [1, 1], COUNT: [1, 1], NTILE: [2, 2], SUMIF: [2, 3], COUNTIF: [2, 2], AVERAGEIF: [2, 3] };
+	const wholeArguments = { RANK: [1, 3], PERCENTRANK: [1, 2], MEDIAN: [1, 1], PERCENTILE: [2, 2], QUARTILE: [2, 2], SUM: [1, 1], AVERAGE: [1, 1], COUNT: [1, 1], NTILE: [2, 2], SUMIF: [2, 3], COUNTIF: [2, 2], AVERAGEIF: [2, 3], COUNTIFS: [2, 10] };
 	const checkedElsewhere = new Set([...Object.keys(wholeArguments), "WITHIN", "LET", "LOOKUP"]);
 	const groupList = String.raw`(\[[^\]]+\](?:\s*,\s*\[[^\]]+\])*)`;
 	// SUM([Pay] WITHIN [Region]) and SUM([Pay]) WITHIN [Region].
@@ -110,9 +110,10 @@
 			}
 			const limits = Object.hasOwn(wholeArguments, call.name) ? wholeArguments[call.name] : null;
 			if (!limits) continue;
-			const example = { PERCENTILE: "PERCENTILE([Pay], 0.9)", QUARTILE: "QUARTILE([Pay], 1)", NTILE: "NTILE([Pay], 4)", SUMIF: 'SUMIF([Status], "Active", [Pay])', AVERAGEIF: 'AVERAGEIF([Status], "Active", [Pay])', COUNTIF: 'COUNTIF([Status], "Active")' }[call.name] || `${call.name}([Pay])`;
+			const example = { PERCENTILE: "PERCENTILE([Pay], 0.9)", QUARTILE: "QUARTILE([Pay], 1)", NTILE: "NTILE([Pay], 4)", SUMIF: 'SUMIF([Status], "Active", [Pay])', AVERAGEIF: 'AVERAGEIF([Status], "Active", [Pay])', COUNTIF: 'COUNTIF([Status], "Active")', COUNTIFS: 'COUNTIFS([Department], [Department], [Status], "Active")' }[call.name] || `${call.name}([Pay])`;
 			const count = call.arguments.filter(Boolean).length;
 			if (count < limits[0] || call.arguments.length > limits[1]) throw new Error(`${call.name} in a calculated column takes ${limits[0] === limits[1] ? limits[0] : `${limits[0]} to ${limits[1]}`} ${limits[1] === 1 ? "column" : "arguments"}, such as ${example}`);
+			if (call.name === "COUNTIFS" && (count % 2 || !call.arguments.every((argument, position) => position % 2 || isColumn(argument)))) throw new Error(`COUNTIFS takes pairs of a column and a criterion, such as ${example}`);
 			if (!isColumn(call.arguments[0]) && !(call.name === "NTILE" && isColumn(call.arguments[1]))) throw new Error(`${call.name} in a calculated column reads a column of the table, such as ${example}`);
 		}
 		// The rest of the formula is read with each of these calls as a value.

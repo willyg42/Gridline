@@ -1,6 +1,6 @@
 // Drawing the grid: the virtualized header and body rows, spacers for the rows
 // and columns that are not rendered, and how one cell's value is shown.
-import { isListFormula } from "./list-formula.js";
+import { isEachFormula, isListFormula } from "./list-formula.js";
 import { typedInputLabels, typedInputNote } from "./calculated-typed-inputs.js";
 import { isPivotActive } from "./worksheet-state.js";
 import { activeConnectedTable } from "./workbook-access.js";
@@ -60,9 +60,14 @@ function shownCellFormat(rowIndex, columnIndex, columns, depth = 0) {
 	const formula = formulaForCell(rowIndex, columnIndex);
 	// A list's money and percentages read as they do in their table.
 	const listed = !ownFormat?.numberFormat && (formula ? isListFormula(formula.expression) && listAt(rowIndex, columnIndex) : spilledAt(rowIndex, columnIndex));
+	// Figures listed for many criteria take the format their formula would.
+	if (listed?.each) {
+		const source = formulaForCell(listed.anchor.row - 1, listed.anchor.column);
+		return source ? withOwnDecimals(formulaFormat(source, ownFormat, listed.anchor.row - 1, listed.anchor.column, columns, depth), ownFormat) : ownFormat;
+	}
 	if (listed) return listed.type === "currency" || listed.type === "percent" ? withOwnDecimals({ ...ownFormat, numberFormat: listed.type }, ownFormat) : ownFormat;
 	// A list's own cell takes its format from its column, not from what it reads.
-	if (!formula || ownFormat?.numberFormat || isListFormula(formula.expression)) return ownFormat;
+	if (!formula || ownFormat?.numberFormat || (isListFormula(formula.expression) && !isEachFormula(formula.expression))) return ownFormat;
 	return withOwnDecimals(formulaFormat(formula, ownFormat, rowIndex, columnIndex, columns, depth), ownFormat);
 }
 

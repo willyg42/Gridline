@@ -47,7 +47,8 @@
 				continue;
 			}
 			const cellMatch = remaining.match(/^\$?[A-Za-z]+\$?\d+/);
-			if (cellMatch && !/^[A-Za-z0-9_]/.test(remaining[cellMatch[0].length] || "")) {
+			// LOG10( is a function, not the cell LOG10.
+			if (cellMatch && !/^(?:[A-Za-z0-9_]|\s*\()/.test(remaining.slice(cellMatch[0].length))) {
 				tokens.push({ type: "cell", value: cellMatch[0] });
 				index += cellMatch[0].length;
 				continue;
@@ -148,6 +149,8 @@
 	}
 
 	const errorValue = Symbol("error");
+	// An error ISNA, ISERROR, ISERR or IFNA was given, with which one it was.
+	class Caught { constructor(code) { this.code = code; } }
 
 	function isBlank(value) {
 		return value === null || value === undefined || value === "";
@@ -414,7 +417,7 @@ function formatISODate(year, month, day) {
 	}
 
 	// The most criteria one range or array may hold: each is a total of its own.
-	const maximumCriteria = 100;
+	const maximumCriteria = 500;
 
 	// severalValues refuses a range or array where one value is taken or shown.
 	// IFERROR does not swallow it: its other value would look like the answer.
@@ -436,7 +439,7 @@ function formatISODate(year, month, day) {
 	}
 
 	// The functions that take single values only.
-	const scalarOnly = new Set(["ROUND", "ROUNDUP", "ROUNDDOWN", "INT", "ABS", "MOD", "SIGN", "FLOOR", "CEILING", "POWER", "VALUE", "ISNUMBER", "ISBLANK", "NOT", "TEXT", "LEFT", "RIGHT", "MID", "LEN", "UPPER", "LOWER", "PROPER", "TRIM", "SUBSTITUTE", "TEXTBEFORE", "TEXTAFTER", "TEXTSPLIT", "FIND", "CONTAINS", "REGEXMATCH", "REGEXEXTRACT", "REGEXREPLACE", "YEAR", "MONTH", "DAY", "QUARTER", "DATE", "WEEKDAY", "WEEKNUM", "ISOWEEKNUM", "DAYS", "DATEDIF", "EOMONTH", "EDATE", "COALESCE"]);
+	const scalarOnly = new Set(["SQRT", "EXP", "LN", "LOG", "LOG10", "TRUNC", "MROUND", "QUOTIENT", "REPT", "REPLACE", "SEARCH", "EXACT", "ISNA", "ISERR", "ISERROR", "ISTEXT", "ISEVEN", "ISODD", "IFNA", "ROUND", "ROUNDUP", "ROUNDDOWN", "INT", "ABS", "MOD", "SIGN", "FLOOR", "CEILING", "POWER", "VALUE", "ISNUMBER", "ISBLANK", "NOT", "TEXT", "LEFT", "RIGHT", "MID", "LEN", "UPPER", "LOWER", "PROPER", "TRIM", "SUBSTITUTE", "TEXTBEFORE", "TEXTAFTER", "TEXTSPLIT", "FIND", "CONTAINS", "REGEXMATCH", "REGEXEXTRACT", "REGEXREPLACE", "YEAR", "MONTH", "DAY", "QUARTER", "DATE", "WEEKDAY", "WEEKNUM", "ISOWEEKNUM", "DAYS", "DATEDIF", "EOMONTH", "EDATE", "COALESCE"]);
 	// And, of the others, whether the argument in a place takes one value.
 	const scalarPlaces = {
 		IF: (index) => index === 0,
@@ -447,8 +450,13 @@ function formatISODate(year, month, day) {
 		NETWORKDAYS: (index) => index < 2,
 		XLOOKUP: (index) => index !== 1 && index !== 2,
 		VLOOKUP: (index) => index !== 1,
+		HLOOKUP: (index) => index !== 1,
 		MATCH: (index) => index !== 1,
 		XMATCH: (index) => index !== 1,
+		WORKDAY: (index) => index < 2,
+		"RANK.AVG": (index) => index !== 1,
+		"FORECAST": (index) => index === 0,
+		"FORECAST.LINEAR": (index) => index === 0,
 		INDEX: (index) => index !== 0,
 		LARGE: (index) => index !== 0,
 		SMALL: (index) => index !== 0,
@@ -459,14 +467,16 @@ function formatISODate(year, month, day) {
 	};
 	const takesOne = (name, index, count) => scalarOnly.has(name) || Boolean(scalarPlaces[name]?.(index, count));
 
-	// eachCriterion is a conditional aggregate whose criterion is a range or an
+	// conditionalEach is a conditional aggregate whose criterion is a range or an
 	// array, as SUMIFS(E:E, C:C, A2:A7) or {"West","East"}: one figure for each
-	// value, for SUM and the like to take together. Every figure is asked for
-	// before any wait, so they are read at once.
-	function conditionalEach(name, args, resolvers, times) {
+	// value, for SUM and the like to take together, or, where the formula is the
+	// whole of a blank sheet's cell (`spilling`), for the cells beside it, one
+	// for each value, an error of one (#DIV/0!) in its own cell. Every figure is
+	// asked for before any wait, so they are read at once.
+	function conditionalEach(name, args, resolvers, spilling = false) {
 		const { conditions } = conditionalShape(name, args);
 		const several = conditions.map((condition) => condition.criterion).filter((criterion) => Array.isArray(criterion) || isWhole(criterion));
-		if (!several.length) return conditionalAggregate(name, args, resolvers, times);
+		if (!several.length) return conditionalAggregate(name, args, resolvers);
 		const [criteria] = several;
 		if (several.length > 1) severalValues(resolvers, `gives ${name} more than one criterion that is a range or list of values.`, "Give it one, and each other criterion a single value or cell.");
 		if (isWhole(criteria) || criteria.length > maximumCriteria) severalValues(resolvers, `gives ${name} a criterion of more than ${maximumCriteria} values.`, "Name the cells that hold the values wanted, or a single cell and fill the formula down.");
@@ -474,15 +484,17 @@ function formatISODate(year, month, day) {
 		let waitingFor = null;
 		const figures = Array.from(criteria, (criterion) => {
 			try {
-				return conditionalAggregate(name, args.with(at, criterion), resolvers, times);
+				return conditionalAggregate(name, args.with(at, criterion), resolvers);
 			} catch (error) {
+				if (spilling && error.message === "#DIV/0!") return error.message;
 				if (error.message !== "#BUSY!") throw error;
 				waitingFor = error;
 				return null;
 			}
 		});
 		if (waitingFor) throw waitingFor;
-		return figures.length === 1 ? figures[0] : figures;
+		if (figures.length === 1) return figures[0];
+		return Object.assign(figures, { width: criteria.width ?? 1 });
 	}
 
 	// conditionalAggregate is COUNTIF, SUMIF, AVERAGEIF and their several-
@@ -569,7 +581,7 @@ function formatISODate(year, month, day) {
 		return totals.sum || 0;
 	}
 
-	const lookupFunctions = ["XLOOKUP", "VLOOKUP", "MATCH", "XMATCH", "INDEX"];
+	const lookupFunctions = ["XLOOKUP", "VLOOKUP", "HLOOKUP", "MATCH", "XMATCH", "INDEX"];
 	// How spread out the numbers are: of a sample (.S) or of everything there is
 	// (.P). They need the squared distances from the average with the totals.
 	const spreadFunctions = ["STDEV.S", "STDEV.P", "VAR.S", "VAR.P"];
@@ -580,7 +592,9 @@ function formatISODate(year, month, day) {
 	const listNames = ["UNIQUE", "SORT", "SORTBY", "FILTER", "TAKE", "CHOOSECOLS"];
 	// The figures that may be had of a list's every row (=SUM(TAKE(...)),
 	// =ROWS(A1#)), and no other function reads one.
-	const listAggregates = ["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "ROWS"];
+	const listAggregates = ["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "ROWS", "MEDIAN", "PERCENTILE", "QUARTILE", "LARGE", "SMALL", "STDEV.S", "STDEV.P", "VAR.S", "VAR.P"];
+	// What may be worked out from the rows a FILTER or IF keeps.
+	const arrayAggregates = ["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "MEDIAN", "PERCENTILE", "QUARTILE", "LARGE", "SMALL", ...spreadFunctions];
 	const wantOf = (name) => (spreadFunctions.includes(name) ? [{ spread: true }] : name === "COUNTUNIQUE" ? [{ distinct: true }] : []);
 
 	// wholeSheetAggregate is such an aggregate of one whole column of another
@@ -657,6 +671,22 @@ function formatISODate(year, month, day) {
 		return found;
 	}
 
+	// wholePosition is MATCH's and XMATCH's answer over a whole column: the
+	// place of the first row (or with `last`, the last) whose column equals the
+	// value, in the order that sheet shows, counted from 1.
+	function wholePosition(resolvers, column, value, sheet, last) {
+		if (!resolvers.lookup) throw new Error("#VALUE!");
+		const answer = resolvers.lookup({ column, value, returns: [column], position: true, ...(last ? { last: true } : {}), ...(sheet ? { sheet } : {}) });
+		if (answer.cells) {
+			const index = firstEqual(answer.cells, value, { last });
+			if (index < 0) throw new Error("#N/A");
+			return index + 1;
+		}
+		if (!answer.found) throw new Error("#N/A");
+		if (!answer.position) refuse(resolvers, "cannot number the rows of that table.", "Use =COUNTIF for whether the value is there, or XLOOKUP for another column of its row.");
+		return answer.position;
+	}
+
 	// wholeLookup asks the resolver for the first row of the table whose
 	// column equals the value. The resolver may hand back the loaded cells
 	// instead ({ cells, returns }) when the whole table is not searched.
@@ -705,27 +735,13 @@ function formatISODate(year, month, day) {
 
 	const severalColumns = (resolvers) => refuse(resolvers, "asks XLOOKUP to return several columns, and a cell holds one value.", "Typed as the whole formula on a blank sheet it fills the cells to its right, one column each; inside another formula return one column.");
 
-	// positionUnknown says what to write instead of a MATCH whose position
-	// across a whole column is not worked out, with the formula's own column and
-	// value.
-	function positionUnknown(name, value, { wholeColumns, sheetName }) {
-		const prefix = !sheetName ? "" : /^[A-Za-z_][\w.]*$/.test(sheetName) ? `${sheetName}!` : `'${sheetName.replaceAll("'", "''")}'!`;
-		const column = (letters) => `${prefix}${letters}:${letters}`;
-		const searched = column(wholeColumns.start);
-		const wanted = typeof value === "string" ? `"${value.replaceAll('"', '""')}"` : String(value);
-		const other = column(wholeColumns.start === "A" ? "B" : "A");
-		return {
-			summary: `asks ${name} for a position in a whole column, which is not worked out across a whole table.`,
-			detail: `To see whether the value is there, use =COUNTIF(${searched}, ${wanted}). To read another column of its row, use =XLOOKUP(${wanted}, ${searched}, ${other}), with the column you want in place of ${other}. A range of rows, such as ${prefix}${wholeColumns.start}2:${wholeColumns.start}500, gives the position among those.`,
-		};
-	}
-
-	// lookupFunction is XLOOKUP, VLOOKUP, MATCH and XMATCH. Ranges arrive as loaded
-	// values with their width, or as whole columns ({ wholeColumns }), which
-	// the resolver looks up across the table: exact matches only, as MATCH's
-	// position across the table is not worked out, except for the INDEX it
-	// stands in (`inIndex`).
-	function lookupFunction(name, args, resolvers, inIndex = false) {
+	// lookupFunction is XLOOKUP, VLOOKUP, HLOOKUP, MATCH and XMATCH. Ranges
+	// arrive as loaded values with their width, or as whole columns
+	// ({ wholeColumns }), which the resolver looks up across the table: exact
+	// matches only. Where MATCH stands as INDEX's row (`inIndex`), the two are
+	// one lookup, and no position is worked out. Inside ISNUMBER or ISNA
+	// (`exists`) only whether the value is there is asked.
+	function lookupFunction(name, args, resolvers, { inIndex = false, exists = false } = {}) {
 		if (name === "XLOOKUP") {
 			if (args.length < 3 || args.length > 6) throw new Error("#FORMULA!");
 			const [value, within, returned, notFound, matchMode = 0, searchMode = 1] = args;
@@ -792,6 +808,24 @@ function formatISODate(year, month, day) {
 			if (row < 0) throw new Error("#N/A");
 			return cells[row * width + offset];
 		}
+		if (name === "HLOOKUP") {
+			// VLOOKUP turned: the value is looked for along the first row, and the
+			// answer is that many rows down its column.
+			if (args.length < 3 || args.length > 4) throw new Error("#FORMULA!");
+			const [value, table, rowNumber, approximate = true] = args;
+			lookupError(value);
+			if (isWhole(table)) refuse(resolvers, "looks along the first row of whole columns; a table's columns have no row of headings to look in.", "Use a range of rows, such as B1:M5, or XLOOKUP over whole columns.");
+			const offset = Math.trunc(toNumber(rowNumber)) - 1;
+			if (offset < 0) throw new Error("#VALUE!");
+			const cells = listOf(table);
+			const width = table.width ?? 1;
+			if (offset >= cells.length / width) throw new Error("#REF!");
+			const headings = cells.slice(0, width);
+			const exact = approximate === false || approximate === 0 || String(approximate).toUpperCase() === "FALSE";
+			const column = exact ? firstEqual(headings, value) : approximatePosition(headings, value, 1);
+			if (column < 0) throw new Error("#N/A");
+			return cells[offset * width + column];
+		}
 		// XMATCH is MATCH that matches exactly unless told otherwise.
 		let [value, within, matchType = 1] = args;
 		let last = false;
@@ -805,10 +839,16 @@ function formatISODate(year, month, day) {
 		} else if (args.length < 2 || args.length > 3) throw new Error("#FORMULA!");
 		lookupError(value);
 		if (isWhole(within)) {
-			if (inIndex && !last && Math.sign(toNumber(matchType)) === 0 && within.wholeColumns.start === within.wholeColumns.end) return { matched: { value, column: within.wholeColumns.start, sheet: within.sheet } };
+			const exact = Math.sign(toNumber(matchType)) === 0 && within.wholeColumns.start === within.wholeColumns.end;
+			if (inIndex && !last && exact) return { matched: { value, column: within.wholeColumns.start, sheet: within.sheet } };
 			if (inIndex) refuse(resolvers, `asks ${name} for the nearest value in a whole column, or the last; across a whole table it finds the first exact match in one column only.`, name === "MATCH" ? "Make MATCH's last argument 0." : "Leave out XMATCH's match and search modes.");
-			const { summary, detail } = positionUnknown(name, value, within);
-			refuse(resolvers, summary, detail);
+			if (!exact) refuse(resolvers, `asks ${name} for the nearest value in a whole column; across a whole table it finds exact matches in one column only.`, "Make MATCH's last argument 0.");
+			// Whether it is there needs no order, so no place is asked for.
+			if (exists) {
+				if (!wholeLookup(resolvers, within.wholeColumns.start, value, within.wholeColumns.start, within.sheet).found) throw new Error("#N/A");
+				return 1;
+			}
+			return wholePosition(resolvers, within.wholeColumns.start, value, within.sheet, last);
 		}
 		const cells = listOf(within);
 		if ((within.width ?? 1) !== 1 && within.width !== cells.length) throw new Error("#N/A");
@@ -935,9 +975,228 @@ function formatISODate(year, month, day) {
 		return undefined;
 	}
 
+	const takes = (args, least, most = least) => { if (args.length < least || args.length > most) throw new Error("#FORMULA!"); };
+	const finite = (number) => { if (!Number.isFinite(number)) throw new Error("#NUM!"); return number; };
+	const errorCode = (value) => (value instanceof Caught ? value.code : typeof value === "string" && /^#(DIV\/0!|VALUE!|REF!|N\/A|NUM!|NAME\?|CALC!|SPILL!|CYCLE!|LOOKUP!)$/.test(value) ? value : "");
+
+	// pairedNumbers are the places where both ranges hold a number, as
+	// CORREL, SLOPE and their kin take them.
+	function pairedNumbers(first, second) {
+		const [left, right] = [listOf(first), listOf(second)];
+		if (left.length !== right.length) throw new Error("#N/A");
+		const number = (value) => (value !== null && value !== "" && typeof value !== "boolean" && Number.isFinite(Number(value)) ? Number(value) : null);
+		return left.map((value, index) => [number(value), number(right[index])]).filter(([a, b]) => a !== null && b !== null);
+	}
+
+	// fit is the least-squares line through pairs of (y, x).
+	function fit(known, wanted) {
+		const pairs = pairedNumbers(known, wanted);
+		if (pairs.length < 2) throw new Error("#DIV/0!");
+		const meanY = pairs.reduce((total, [y]) => total + y, 0) / pairs.length;
+		const meanX = pairs.reduce((total, [, x]) => total + x, 0) / pairs.length;
+		let xx = 0;
+		let yy = 0;
+		let xy = 0;
+		for (const [y, x] of pairs) { xx += (x - meanX) ** 2; yy += (y - meanY) ** 2; xy += (x - meanX) * (y - meanY); }
+		return { meanX, meanY, xx, yy, xy };
+	}
+
+	// cashFlows is the present value of numbers paid at the end of each period.
+	const presentValue = (rate, flows) => flows.reduce((total, flow, index) => total + flow / (1 + rate) ** (index + 1), 0);
+
+	// internalRate is the rate at which flows, the first one now, are worth
+	// nothing: found by Newton's method from the guess, then by halving.
+	function internalRate(flows, guess) {
+		if (!flows.some((flow) => flow > 0) || !flows.some((flow) => flow < 0)) throw new Error("#NUM!");
+		const worth = (rate) => flows.reduce((total, flow, index) => total + flow / (1 + rate) ** index, 0);
+		let rate = guess;
+		for (let step = 0; step < 50; step += 1) {
+			const value = worth(rate);
+			const slope = (worth(rate + 1e-7) - value) / 1e-7;
+			const next = rate - value / slope;
+			if (!Number.isFinite(next) || next <= -1) break;
+			if (Math.abs(next - rate) < 1e-10) return next;
+			rate = next;
+		}
+		let [low, high] = [-0.999999, 1e6];
+		if (Math.sign(worth(low)) === Math.sign(worth(high))) throw new Error("#NUM!");
+		for (let step = 0; step < 300; step += 1) {
+			const middle = (low + high) / 2;
+			if (Math.sign(worth(middle)) === Math.sign(worth(low))) low = middle;
+			else high = middle;
+		}
+		return (low + high) / 2;
+	}
+
+	// The future value of a payment plan: the loan functions share it.
+	function annuity(rate, periods, payment, present, type) {
+		if (rate === 0) return -(present + payment * periods);
+		const grown = (1 + rate) ** periods;
+		return -(present * grown + payment * (1 + rate * type) * (grown - 1) / rate);
+	}
+
+	// moreFunctions are the cell functions below, or undefined for another name.
+	function moreFunction(name, args) {
+		const one = () => { takes(args, 1); return toNumber(args[0]); };
+		switch (name) {
+		case "SQRT": { const number = one(); if (number < 0) throw new Error("#NUM!"); return Math.sqrt(number); }
+		case "EXP": return finite(Math.exp(one()));
+		case "LN": { const number = one(); if (number <= 0) throw new Error("#NUM!"); return Math.log(number); }
+		case "LOG10": { const number = one(); if (number <= 0) throw new Error("#NUM!"); return Math.log10(number); }
+		case "LOG": {
+			takes(args, 1, 2);
+			const [number, base] = [toNumber(args[0]), args.length === 2 ? toNumber(args[1]) : 10];
+			if (number <= 0 || base <= 0) throw new Error("#NUM!");
+			if (base === 1) throw new Error("#DIV/0!");
+			return Math.log(number) / Math.log(base);
+		}
+		case "PI": takes(args, 0); return Math.PI;
+		case "NA": takes(args, 0); throw new Error("#N/A");
+		case "TRUNC": takes(args, 1, 2); return roundTo(toNumber(args[0]), args.length === 2 ? Math.trunc(toNumber(args[1])) : 0, "down");
+		case "MROUND": {
+			takes(args, 2);
+			const [number, step] = args.map(toNumber);
+			if (number * step < 0) throw new Error("#NUM!");
+			return step === 0 ? 0 : Number((Math.round(number / step + 1e-9) * step).toPrecision(15));
+		}
+		case "QUOTIENT": {
+			takes(args, 2);
+			const [number, by] = args.map(toNumber);
+			if (by === 0) throw new Error("#DIV/0!");
+			return Math.trunc(number / by);
+		}
+		case "PRODUCT": {
+			const numbers = numbersOf(args);
+			return numbers.length ? finite(numbers.reduce((total, number) => total * number, 1)) : 0;
+		}
+		case "GEOMEAN": {
+			const numbers = numbersOf(args);
+			if (!numbers.length || numbers.some((number) => number <= 0)) throw new Error("#NUM!");
+			return Math.exp(numbers.reduce((total, number) => total + Math.log(number), 0) / numbers.length);
+		}
+		case "MODE": case "MODE.SNGL": {
+			const counts = new Map();
+			for (const number of numbersOf(args)) counts.set(number, (counts.get(number) || 0) + 1);
+			const [best, times] = [...counts].reduce((found, each) => (each[1] > found[1] ? each : found), [0, 1]);
+			if (times < 2) throw new Error("#N/A");
+			return best;
+		}
+		case "RANK.AVG": {
+			takes(args, 2, 3);
+			const value = toNumber(args[0]);
+			const numbers = numbersOf([args[1]]);
+			if (!numbers.includes(value)) throw new Error("#N/A");
+			const ascending = args.length === 3 && toNumber(args[2]) !== 0;
+			const ahead = numbers.filter((number) => (ascending ? number < value : number > value)).length;
+			return ahead + (numbers.filter((number) => number === value).length + 1) / 2;
+		}
+		case "CORREL": { takes(args, 2); const { xx, yy, xy } = fit(args[0], args[1]); if (!xx || !yy) throw new Error("#DIV/0!"); return xy / Math.sqrt(xx * yy); }
+		case "SLOPE": { takes(args, 2); const { xx, xy } = fit(args[0], args[1]); if (!xx) throw new Error("#DIV/0!"); return xy / xx; }
+		case "INTERCEPT": { takes(args, 2); const { meanX, meanY, xx, xy } = fit(args[0], args[1]); if (!xx) throw new Error("#DIV/0!"); return meanY - (xy / xx) * meanX; }
+		case "FORECAST": case "FORECAST.LINEAR": {
+			takes(args, 3);
+			const { meanX, meanY, xx, xy } = fit(args[1], args[2]);
+			if (!xx) throw new Error("#DIV/0!");
+			return meanY + (xy / xx) * (toNumber(args[0]) - meanX);
+		}
+		case "NPV": {
+			if (args.length < 2) throw new Error("#FORMULA!");
+			const rate = toNumber(args[0]);
+			if (rate === -1) throw new Error("#DIV/0!");
+			return finite(presentValue(rate, numbersOf(args.slice(1))));
+		}
+		case "IRR": takes(args, 1, 2); return internalRate(numbersOf([args[0]]), args.length === 2 ? toNumber(args[1]) : 0.1);
+		case "PMT": case "PV": case "FV": {
+			takes(args, 3, 5);
+			const [rate, periods, third, fourth = 0, type = 0] = args.map(toNumber);
+			const due = type ? 1 : 0;
+			if (!periods) throw new Error("#NUM!");
+			if (name === "FV") return finite(annuity(rate, periods, third, fourth, due));
+			const grown = (1 + rate) ** periods;
+			const paid = rate === 0 ? periods : (1 + rate * due) * (grown - 1) / rate;
+			if (name === "PV") return finite(rate === 0 ? -(fourth + third * periods) : -(fourth + third * paid) / grown);
+			return finite(-(third * (rate === 0 ? 1 : grown) + fourth) / paid);
+		}
+		case "ISNA": takes(args, 1); return errorCode(args[0]) === "#N/A";
+		case "ISERR": takes(args, 1); return errorCode(args[0]) !== "" && errorCode(args[0]) !== "#N/A";
+		case "ISERROR": takes(args, 1); return errorCode(args[0]) !== "" || args[0] instanceof Caught;
+		case "IFNA": {
+			takes(args, 2);
+			if (errorCode(args[0]) === "#N/A") return args[1];
+			if (args[0] instanceof Caught) throw new Error(args[0].code);
+			return args[0];
+		}
+		case "ISTEXT": takes(args, 1); return typeof args[0] === "string" && args[0] !== "" && !isDateText(args[0]) && !errorCode(args[0]);
+		case "ISEVEN": case "ISODD": return (Math.abs(Math.trunc(one())) % 2 === 0) === (name === "ISEVEN");
+		case "XOR": {
+			if (!args.length) throw new Error("#FORMULA!");
+			const values = args.flatMap((arg) => (Array.isArray(arg) ? arg.flat(Infinity).filter((value) => !isBlank(value)) : [arg]));
+			return values.filter((value) => String(value).toUpperCase() !== "FALSE" && value !== "0" && Boolean(value)).length % 2 === 1;
+		}
+		case "EXACT": takes(args, 2); return String(args[0] ?? "") === String(args[1] ?? "");
+		case "CONCATENATE": return args.map((value) => String(value ?? "")).join("");
+		case "REPT": {
+			takes(args, 2);
+			const count = Math.trunc(toNumber(args[1]));
+			const text = String(args[0] ?? "");
+			if (count < 0 || text.length * count > 32767) throw new Error("#VALUE!");
+			return text.repeat(count);
+		}
+		case "REPLACE": {
+			takes(args, 4);
+			const characters = Array.from(String(args[0] ?? ""));
+			const [start, count] = [Math.trunc(toNumber(args[1])), Math.trunc(toNumber(args[2]))];
+			if (start < 1 || count < 0) throw new Error("#VALUE!");
+			return characters.slice(0, start - 1).join("") + String(args[3] ?? "") + characters.slice(start - 1 + count).join("");
+		}
+		case "SEARCH": {
+			// As FIND, ignoring case, with * and ? as any characters and ~ before one for itself.
+			takes(args, 2, 3);
+			const within = String(args[1] ?? "");
+			const from = args.length === 3 ? Math.trunc(toNumber(args[2])) : 1;
+			if (from < 1 || from > within.length + 1) throw new Error("#VALUE!");
+			const wanted = String(args[0] ?? "");
+			let pattern = "";
+			for (let index = 0; index < wanted.length; index += 1) {
+				const character = wanted[index];
+				const literal = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+				if (character === "~" && "*?~".includes(wanted[index + 1] ?? "")) pattern += literal(wanted[++index]);
+				else pattern += character === "*" ? "[\\s\\S]*?" : character === "?" ? "[\\s\\S]" : literal(character);
+			}
+			const found = new RegExp(pattern, "i").exec(within.slice(from - 1));
+			if (!found) throw new Error("#VALUE!");
+			return found.index + from;
+		}
+		case "WORKDAY": {
+			takes(args, 2, 3);
+			const stamp = (value) => { const { year, month, day } = isoDate(value); return Date.UTC(year, month - 1, day) / 86400000; };
+			let day = stamp(args[0]);
+			let left = Math.trunc(toNumber(args[1]));
+			if (Math.abs(left) > 100_000) throw new Error("#NUM!");
+			const holidays = new Set((args.length === 3 ? [args[2]].flat(Infinity) : []).filter((value) => !isBlank(value)).map(stamp));
+			const step = Math.sign(left);
+			while (left) {
+				day += step;
+				const weekday = new Date(day * 86400000).getUTCDay();
+				if (weekday !== 0 && weekday !== 6 && !holidays.has(day)) left -= step;
+			}
+			return dateFromDays(day);
+		}
+		case "COLUMNS": {
+			takes(args, 1);
+			const [range] = args;
+			if (!Array.isArray(range)) throw new Error("#VALUE!");
+			return range.width ?? 1;
+		}
+		default: return undefined;
+		}
+	}
+
 	function formulaFunction(name, args) {
 		const ranked = rankingFunction(name, args);
 		if (ranked !== undefined) return ranked;
+		const more = moreFunction(name, args);
+		if (more !== undefined) return more;
 		if (name === "TODAY") {
 			if (args.length) throw new Error("#FORMULA!");
 			const now = new Date();
@@ -1485,6 +1744,8 @@ function formatISODate(year, month, day) {
 			const parseArray = () => {
 				consume("punctuation", "{");
 				const values = [];
+				// A comma goes across and a semicolon down.
+				let width = 0;
 				for (;;) {
 					const minus = at("-") && Boolean(consume("operator", "-"));
 					const token = current();
@@ -1493,14 +1754,16 @@ function formatISODate(year, month, day) {
 					position += 1;
 					values.push(truth ? token.value.toUpperCase() === "TRUE" : minus ? -token.value : token.value);
 					if (!at(",") && !at(";")) break;
+					if (at(";")) width ||= values.length;
 					position += 1;
 				}
 				consume("punctuation", "}");
+				values.width = width || values.length;
 				return values;
 			};
 			// parseGuarded evaluates an argument whose errors are the caller's to handle. After an
 			// error it skips the rest of that argument so the next one still parses.
-			const parseGuarded = () => {
+			const parseGuarded = (coded = false) => {
 				// The error may come from deep inside a call in the argument, so the
 				// rest of the argument is skipped from its start.
 				const start = position;
@@ -1508,10 +1771,10 @@ function formatISODate(year, month, day) {
 					return parseExpression();
 				} catch (error) {
 					// A value still on its way is not an error to replace with another.
-					if (["#FORMULA!", "#NAME?", "#BUSY!", "#STOPPED!"].includes(error.message) || error.several) throw error;
+					if (["#FORMULA!", "#NAME?", "#BUSY!", "#STOPPED!", ...(coded ? ["#BLOCKED!"] : [])].includes(error.message) || error.several) throw error;
 					position = start;
 					skipArgument();
-					return errorValue;
+					return coded ? new Caught(error.message) : errorValue;
 				}
 			};
 			// GETPIVOTDATA(value_name, Pivot!A1, [field1, item1, …]) reads a value of
@@ -1568,6 +1831,8 @@ function formatISODate(year, month, day) {
 			let splitAt = -1;
 			// Where a MATCH stands as INDEX's row.
 			let matchAt = -1;
+			// Where a MATCH stands as all ISNUMBER or ISNA is given.
+			let existsAt = -1;
 			const parseFunction = () => {
 				const startedAt = position;
 				const typedName = consume("identifier").value.toUpperCase();
@@ -1611,6 +1876,8 @@ function formatISODate(year, month, day) {
 						return resolvers.isNumber(cell.value);
 					}
 				}
+				if (name === "ISNUMBER" || name === "ISNA") existsAt = position;
+				if (name === "COUNTBLANK") return parseArguments("COUNTIF", startedAt, false, [""]);
 				if (name === "TEXTSPLIT" && splitAt !== startedAt) throw new Error("#VALUE!");
 				// COUNTA(UNIQUE(range)) is how many different values there are. Of
 				// a list (COUNTA(UNIQUE(FILTER(...)))) it counts that list's rows.
@@ -1637,19 +1904,132 @@ function formatISODate(year, month, day) {
 				position = end;
 				// A list is read whole: nothing is worked out from it on the way.
 				if (!at(",") && !at(")")) throw new Error("#VALUE!");
-				return () => resolvers.list(token.type === "spill" ? { spill: token.value } : { text: `=${writtenBack(written)}` });
+				const argument = token.type === "spill" ? { spill: token.value } : { text: `=${writtenBack(written)}` };
+				return (want) => resolvers.list(argument, want);
+			};
+			// spans are the arguments of the call whose first token is at `from`,
+			// past its "(", as [first, past last] token places.
+			const spans = (from) => {
+				const found = [];
+				let start = from;
+				for (let index = from, depth = 0; index < tokens.length; index += 1) {
+					const { type, value } = tokens[index];
+					if (type !== "punctuation") continue;
+					if (value === "(" || value === "{") depth += 1;
+					else if (value === "}") depth -= 1;
+					else if (depth === 0 && (value === "," || value === ")")) {
+						found.push([start, index]);
+						if (value === ")") return { found, end: index };
+						start = index + 1;
+					} else if (value === ")") depth -= 1;
+				}
+				return { found, end: -1 };
+			};
+			const both = (left, right) => {
+				if (left.length !== right.length) throw new Error("#VALUE!");
+				return left.map((value, index) => value && right[index]);
+			};
+			// rangeCellsAt reads a range standing at `position` as its cells, and
+			// moves past it. Whole columns that are not cells to read are refused.
+			const rangeCellsAt = (name) => {
+				const token = current();
+				const taken = rangeAt(position);
+				if (!taken) refuse(resolvers, `gives ${name} a condition it does not work out.`, "A condition compares a range with a value, such as (A2:A20=\"West\"), and several are joined with *.");
+				position += taken;
+				if (token.type === "cell") return resolvers.range(token.value, tokens[position - 1].value);
+				const whole = !/\d/.test(token.type === "columns" ? "" : token.start);
+				const read = token.type === "columns" ? resolvers.columns : whole && resolvers.sheetColumns ? resolvers.sheetColumns : resolvers.sheetRange;
+				if (!read) throw new Error("#REF!");
+				const values = token.type === "columns" ? read(token.start, token.end) : read(token.sheet, token.start, token.end);
+				if (!Array.isArray(values)) refuse(resolvers, `gives ${name} whole columns it cannot read cell by cell.`, "On a blank sheet, name the table's columns, such as 'Worksheet 1'!C:C.");
+				return Object.assign(values, { open: whole });
+			};
+			// cellCondition is which places of its ranges a condition keeps, such
+			// as (A2:A20="West")*(B2:B20>10).
+			const cellCondition = (name) => {
+				let keep = null;
+				do {
+					if (keep) consume("operator", "*");
+					let factor;
+					if (at("(")) {
+						consume("punctuation", "(");
+						factor = cellCondition(name);
+						consume("punctuation", ")");
+					} else {
+						const cells = rangeCellsAt(name);
+						if (!isComparison(current())) refuse(resolvers, `gives ${name} a condition it does not work out.`, "A condition compares a range with a value, such as A2:A20=\"West\".");
+						const operator = consume("operator").value;
+						const value = single(parseConcat(), resolvers, name);
+						lookupError(value);
+						factor = Object.assign(cells.map((cell) => { lookupError(cell); return compare(cell, value, operator); }), { open: cells.open });
+					}
+					keep = keep ? Object.assign(keep.length === factor.length || !(keep.open && factor.open) ? both(keep, factor) : both(padded(keep, factor.length), padded(factor, keep.length)), { open: keep.open && factor.open }) : factor;
+				} while (at("*"));
+				return keep;
+			};
+			// Whole columns of a blank sheet end at their own last used row.
+			const padded = (list, length) => (list.length >= length ? list : [...list, ...Array(length - list.length).fill("")]);
+			// keptRows reads IF(condition, range) or FILTER(range, condition)
+			// standing where an aggregate takes a range, as MEDIAN(IF(C:C="West",
+			// E:E)) does, and gives a reader of what it keeps, or null where this is
+			// not one. Over a table's columns it is the FILTER of them, worked out
+			// over every row; over cells it is worked out here.
+			const keptRows = (name) => {
+				const word = current()?.type === "identifier" && isCall() ? current().value.toUpperCase() : "";
+				if (word !== "IF" && word !== "FILTER") return null;
+				const call = spans(position + 2);
+				if (call.end < 0 || call.found.length < 2 || call.found.length > 3) return null;
+				const [condition, values] = word === "IF" ? call.found : [call.found[1], call.found[0]];
+				const ranged = (from, to) => Array.from({ length: to - from }, (_, at) => from + at).filter((index) => rangeAt(index));
+				const compared = ranged(...condition).some((index) => isComparison(tokens[index + rangeAt(index)]));
+				if (!compared) return null;
+				if (rangeAt(values[0]) !== values[1] - values[0]) refuse(resolvers, `gives ${name} an ${word} over something other than a range.`, "Name the range or column whose values are wanted, such as E2:E20.");
+				const other = call.found[2] ? writtenBack(tokens.slice(...call.found[2])) : null;
+				if (word === "IF" && other !== null && other !== "\"\"" && other.toUpperCase() !== "FALSE") refuse(resolvers, `gives ${name} an IF with a value for the rows that do not match.`, "Leave IF's third argument out, so those rows are not counted.");
+				const table = [...ranged(...condition), values[0]].some((index) => tokens[index].type === "sheetrange" && !/\d/.test(tokens[index].start) && resolvers.isTable?.(tokens[index].sheet));
+				if (table) {
+					const kept = word === "IF" ? "\"\"" : other;
+					const text = `=FILTER(${writtenBack(tokens.slice(...values))},${writtenBack(tokens.slice(...condition))}${kept === null ? "" : `,${kept}`})`;
+					position = call.end + 1;
+					return (want) => resolvers.list({ text }, want);
+				}
+				if (!resolvers.range) throw new Error("#REF!");
+				position = condition[0];
+				const keep = cellCondition(name);
+				if (position !== condition[1]) refuse(resolvers, `gives ${name} a condition it does not work out.`, "Join conditions with *, each in brackets.");
+				position = values[0];
+				let cells = rangeCellsAt(name);
+				if (cells.open && keep.open) cells = padded(cells, keep.length);
+				if (cells.length !== keep.length && !(cells.open && keep.open)) throw new Error("#VALUE!");
+				position = values[1];
+				let empty = null;
+				if (word === "FILTER" && call.found[2]) {
+					position = call.found[2][0];
+					empty = parseExpression();
+				}
+				position = call.end + 1;
+				const found = cells.filter((_, index) => keep[index]);
+				if (!found.length && word === "FILTER") {
+					if (empty === null) refuse(resolvers, "reads a FILTER that found no rows.", "FILTER's third argument gives a value to use instead.");
+					return () => [empty];
+				}
+				return () => found;
 			};
 			// parseArguments reads a function's arguments, past its "(", and works
 			// the function out.
-			const parseArguments = (name, startedAt, unique = false) => {
+			const parseArguments = (name, startedAt, unique = false, extra = null) => {
 				const args = [];
 				if (name === "INDEX") splitAt = position;
 				if (!at(")")) {
 					while (true) {
 						spliceName();
 						if (name === "SUM" && !args.length && isWholeToken(position) && tokens[position + 1]?.value === "*") return parseWholeProduct();
-						const listed = listAggregates.includes(name) && resolvers.list ? listArgument() : null;
-						if (listed) args.push(listed());
+						const placed = placeFunctions.includes(name);
+						const kept = arrayAggregates.includes(name) && !(placed && args.length) ? keptRows(name) : null;
+						if (kept && !at(",") && !at(")")) throw new Error("#VALUE!");
+						const listed = kept || (listAggregates.includes(name) && resolvers.list && !(placed && args.length) ? listArgument() : null);
+						if (listed) args.push(placed ? { at: (want) => listed(want), cells: () => listed() } : listed(...wantOf(name)));
+						else if (conditionalFunctions.includes(name) && current()?.type === "spill" && resolvers.spillValues) args.push(resolvers.spillValues(consume("spill").value));
 						else if (current()?.type === "columns") {
 							// Whole columns are summed where the data lives; only the
 							// aggregates, the conditional ones and lookups take them.
@@ -1665,7 +2045,7 @@ function formatISODate(year, month, day) {
 							// The aggregates may total a range past the loaded rows where the data lives.
 							const values = resolvers.rows && placeFunctions.includes(name) ? { at: (want) => resolvers.rows(start, end, want), cells: () => resolvers.range(start, end) } : resolvers.rows && wholeAggregates.includes(name) ? resolvers.rows(start, end, ...wantOf(name)) : resolvers.range(start, end);
 							// Lookups read a table row by row, so they keep its width.
-							if ((lookupFunctions.includes(name) || name === "SUMPRODUCT" || name === "ROWS") && Array.isArray(values)) values.width = Math.abs(parseCellReference(end).column - parseCellReference(start).column) + 1;
+							if ((lookupFunctions.includes(name) || conditionalFunctions.includes(name) || name === "SUMPRODUCT" || name === "ROWS" || name === "COLUMNS") && Array.isArray(values)) values.width = Math.abs(parseCellReference(end).column - parseCellReference(start).column) + 1;
 							args.push(values);
 						} else if (current()?.type === "sheetrange") {
 							const token = consume("sheetrange");
@@ -1687,9 +2067,10 @@ function formatISODate(year, month, day) {
 							else if (name === "INDEX" && !args.length && wholeLetters && resolvers.shownThen?.(token.sheet) && at(",") && tokens[position + 1]?.type === "number") values = { wholeColumns: { start: token.start, end: token.end }, sheetName: token.sheet };
 							// Whole columns (Quotas!A:B) name no rows; their width comes from the letters.
 							const columnOf = (reference) => (/\d/.test(reference) ? parseCellReference(reference).column : parseCellReference(`${reference}1`).column);
-							if ((lookupFunctions.includes(name) || name === "SUMPRODUCT") && Array.isArray(values)) values.width = Math.abs(columnOf(token.end) - columnOf(token.start)) + 1;
+							if ((lookupFunctions.includes(name) || conditionalFunctions.includes(name) || name === "SUMPRODUCT" || name === "COLUMNS") && Array.isArray(values)) values.width = Math.abs(columnOf(token.end) - columnOf(token.start)) + 1;
 							args.push(values);
 						} else if (name === "IFERROR" || name === "ISNUMBER") args.push(parseGuarded());
+						else if (["ISNA", "ISERR", "ISERROR"].includes(name) || (name === "IFNA" && !args.length)) args.push(parseGuarded(true));
 						else args.push(parseExpression());
 						// Arithmetic on columns or ranges is only the product SUM takes of whole columns.
 						if (endsRange(position - 1) && current()?.type === "operator" && !(lookupFunctions.includes(name) && at("&"))) noWholeArithmetic(name);
@@ -1707,9 +2088,13 @@ function formatISODate(year, month, day) {
 					if (args.length !== 1) refuse(resolvers, "gives UNIQUE more than one range; COUNTA(UNIQUE(range)) counts the different values of one range.");
 					consume("punctuation", ")");
 				}
+				if (extra) {
+					if (args.length !== 1) throw new Error("#FORMULA!");
+					args.push(...extra);
+				}
 				args.forEach((value, index) => { if (takesOne(name, index, args.length)) args[index] = single(value, resolvers, name); });
-				if (conditionalFunctions.includes(name)) return conditionalEach(name, args, resolvers);
-				if (lookupFunctions.includes(name)) return lookupFunction(name, args, resolvers, startedAt === matchAt && (at(",") || at(")")));
+				if (conditionalFunctions.includes(name)) return conditionalEach(name, args, resolvers, Boolean(resolvers.spill) && startedAt === 0);
+				if (lookupFunctions.includes(name)) return lookupFunction(name, args, resolvers, { inIndex: startedAt === matchAt && (at(",") || at(")")), exists: startedAt === existsAt && at(")") });
 				if (placeFunctions.includes(name) && args.some(waiting)) return placeFunction(name, args, resolvers);
 				if (wholeAggregates.includes(name) && args.some(isWhole)) return wholeSheetAggregate(name, args, resolvers);
 				return formulaFunction(name, args);
@@ -1848,6 +2233,8 @@ function formatISODate(year, month, day) {
 			const result = parseExpression();
 			if (position !== tokens.length) throw new Error("#FORMULA!");
 			if (!Array.isArray(result)) return result;
+			// Where the answer goes into several cells (list-spill.js).
+			if (resolvers.spill) return result;
 			if (result.length === 1) return result[0];
 			return severalValues(resolvers, "gives several values, one for each criterion or item, and a cell holds one.", "To total them put SUM( ) around it, as in =SUM(SUMIFS(…)). For each figure by itself, give one value or cell to a formula and fill it down.");
 		} catch (error) {

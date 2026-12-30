@@ -28,7 +28,7 @@ import { isPivotActive } from "./worksheet-state.js";
 import { pageBlocked } from "./panels.js";
 import { cellChange, changeHooks, noteChange, viewWords } from "./change-log.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
-import { isListFormula, listPlan } from "./list-formula.js";
+import { isEachFormula, isListFormula, listPlan } from "./list-formula.js";
 import { calculatedColumnDefinition, openCalculatedColumnDialog } from "./calculated-columns.js";
 
 // protectedKind is what a recorded action changes, as sheet protection asks;
@@ -294,7 +294,7 @@ export function typedFormatChange(text, row, column) {
 export function overlayFromInput(input, column, blankAsValue = true, record = {}) {
 	// Parentheses left open are closed, as on Enter in a spreadsheet.
 	const text = String(input ?? "").startsWith("=") ? closedFormula(String(input), "cell") : String(input ?? "");
-	if (text.startsWith("=") && isListFormula(text) && isBlankSheetSource(state.source)) {
+	if (text.startsWith("=") && isListFormula(text) && !isEachFormula(text) && isBlankSheetSource(state.source)) {
 		const diagnostic = formulaDiagnostic(text, "cell", [], { lists: true });
 		if (diagnostic.state !== "ready") throw Object.assign(new Error(diagnostic.message), { position: diagnostic.position });
 		try {
@@ -312,7 +312,7 @@ export function overlayFromInput(input, column, blankAsValue = true, record = {}
 		if (byName) throw Object.assign(new Error(byName.message), { position: byName.position });
 		tokenizeFormula(text.slice(1));
 		// A name not defined yet is allowed: the cell shows #NAME? until it is.
-		const validation = evaluateFormulaExpression(text, { name: () => "A1", reference: () => 0, range: () => [0], columns: () => [0], conditional: () => ({ rows: 0, numbers: 0, sum: 0 }), lookup: () => ({ found: true, values: [0] }), sheetReference: () => 0, sheetRange: () => [0], pivotData: () => 0, list: () => [0] });
+		const validation = evaluateFormulaExpression(text, { name: () => "A1", reference: () => 0, range: () => [0], columns: () => [0], conditional: () => ({ rows: 0, numbers: 0, sum: 0 }), lookup: () => ({ found: true, values: [0] }), sheetReference: () => 0, sheetRange: () => [0], pivotData: () => 0, list: () => [0], spillValues: () => [0] });
 		if (validation === "#FORMULA!" || validation === "#NAME?") throw new Error(`Invalid or unsupported formula: ${validation}`);
 		allowAgain(text);
 		return { kind: "formula", value: createFormulaRecord(text, record.from, record) };

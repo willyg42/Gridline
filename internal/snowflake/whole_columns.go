@@ -167,6 +167,14 @@ func wholeColumnSQL(call formula.WholeColumn, resolve func(string) (sqlExpressio
 			return "", nil, err
 		}
 		args = conditionArgs
+		for _, further := range call.And {
+			next, nextArgs, err := criteriaSQL(further, resolve)
+			if err != nil {
+				return "", nil, err
+			}
+			condition = "(" + condition + ") AND (" + next + ")"
+			args = append(args, nextArgs...)
+		}
 		switch call.Function {
 		case "SUMIF":
 			return "COALESCE(SUM(IFF(" + condition + ", " + v + ", NULL)) " + over("") + ", 0)", args, nil
