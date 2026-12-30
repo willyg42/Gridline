@@ -313,7 +313,7 @@ export function renderCharts() {
 	const fragment = document.createDocumentFragment();
 	// The card area is measured once it is visible, so the cards fit it. A
 	// collapsed dock draws nothing and redraws when it is expanded.
-	const area = { width: elements.chartCards.clientWidth, height: elements.chartCards.clientHeight };
+	const area = { width: elements.chartCards.clientWidth, height: elements.chartCards.clientHeight, alone: charts.length === 1 };
 	// Not while it is being set up: the series of a layout tried and left would
 	// keep the first colors of the palette.
 	for (const chart of charts) if (chart.id !== editing?.id) rememberSeriesColors(chart, matrixOf(chart));
@@ -457,7 +457,7 @@ function followRenamedValues(charts) {
 function growDock(charts, matrixOf) {
 	if (!elements.chartDock.getBoundingClientRect) return;
 	const cards = elements.chartCards.clientHeight;
-	const wanted = Math.max(0, ...charts.map((chart) => (chart.config?.type === "horizontal_bar" ? horizontalBarsHeight(dockCardSize(chart, { width: elements.chartCards.clientWidth, height: cards }).width, drawnData(matrixOf(chart), chart.config)) : 0)));
+	const wanted = Math.max(0, ...charts.map((chart) => (chart.config?.type === "horizontal_bar" ? horizontalBarsHeight(dockCardSize(chart, { width: elements.chartCards.clientWidth, height: cards, alone: charts.length === 1 }).width, drawnData(matrixOf(chart), chart.config)) : 0)));
 	if (!wanted || !cards) return;
 	const available = elements.chartDock.parentElement?.getBoundingClientRect().height || window.innerHeight;
 	const height = grownDockHeight(elements.chartDock.getBoundingClientRect().height, cards, wanted + dockPadding, available);
@@ -632,7 +632,7 @@ async function chartColumns({ keys, reason }, existing = null) {
 	if (!placed) return;
 	const building = !placed.waits || (placed.rows.length > 0 && await buildPivotNow());
 	if (state.activeWorksheetId !== sheet) return;
-	actions.showToast(pivotForCellsMessage(reason, placed, !building), ...(existing ? [{ label: `Go to ${existing.name}`, run: () => actions.switchWorksheet(existing.id) }] : []));
+	actions.showToast(pivotForCellsMessage(reason, placed, !building), ...(existing && existing.id !== sheet ? [{ label: `Go to ${existing.name}`, run: () => actions.switchWorksheet(existing.id) }] : []));
 }
 
 function openChartDialog(chart = null) {
@@ -662,7 +662,10 @@ function openChartDialog(chart = null) {
 		}) : null);
 		const existing = made();
 		const same = selection ? made((view) => isPivotOf(view, selection.keys, state)) : existing;
-		if (same) {
+		// One cell chooses no columns, and that pivot has its chart: rather than
+		// go to that one, start another and offer the way there.
+		const charted = !selection && existing && (existing.objects || []).some((object) => object.type === "chart");
+		if (same && !charted) {
 			chartExistingPivot(same, selection);
 			return;
 		}
@@ -672,7 +675,7 @@ function openChartDialog(chart = null) {
 		}
 		if (state.page && elements.pivotPanel.hidden) elements.pivotButton.click();
 		if (state.page) requestChart();
-		actions.showToast(needsPivotMessage);
+		actions.showToast(needsPivotMessage, ...(charted ? [{ label: `Go to ${existing.name}`, run: () => actions.switchWorksheet(existing.id) }] : []));
 		return;
 	}
 	// Chart pressed again on a new chart just as it was made: it is that one,

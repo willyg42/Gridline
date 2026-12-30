@@ -142,7 +142,9 @@ export function otherSheetConditional({ sheet, conditions, sum, through = sum, r
 	const when = conditions.map((condition) => ({ column: keyOf(condition.column), criterion: condition.criterion }));
 	const sumKey = keyOf(sum);
 	const sums = keys.slice(keys.indexOf(sumKey), keys.indexOf(keyOf(through)) + 1);
-	if (!warehouse && [...sums, ...when.map((condition) => condition.column)].some((key) => calculated.has(key))) throw new Error("#VALUE!");
+	// Columns multiplied into the sum (SUMPRODUCT) are named by their keys too.
+	if (want?.times) want = { times: want.times.map(keyOf) };
+	if (!warehouse && [...sums, ...(want?.times || []), ...when.map((condition) => condition.column)].some((key) => calculated.has(key))) throw new Error("#VALUE!");
 	if (isPlace(want) && sums.length > 1) throw oneColumnAtATime();
 	const query = sheetQuery(table, state.worksheets, everyRow);
 	// The order of the rows changes no total of all of them, so sorting that

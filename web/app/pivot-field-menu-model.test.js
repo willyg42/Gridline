@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addChange, addDifference, changeAlong, chartMeasuresAfter, comparePeriods, comparisonLabel, periodComparison, moveMeasure, pivotFieldMenu, keepLatestPeriods } from "./pivot-field-menu-model.js";
+import { addChange, addDifference, changeAlong, chartMeasuresAfter, comparePeriods, comparisonLabel, periodComparison, moveMeasure, pivotFieldMenu, keepLatestPeriods, staleChangeName } from "./pivot-field-menu-model.js";
 
 const draft = () => ({ rows: ["region", "status"], columns: ["date@month"], measures: [{ function: "count", column: "" }, { function: "sum", column: "sales" }] });
 const ids = (entries) => entries.map((entry) => entry.id).join();
@@ -213,4 +213,13 @@ test("a number in Rows or Columns can be grouped into bands, changed and ungroup
 	assert.ok(ids("pay", "list").includes("bands"), "the field list's ⋯ has it too, as the message says");
 	const named = (rows) => pivotFieldMenu({ rows, columns: [], measures: [] }, "list", "pay", 0, { isNumber: () => true }).find((item) => item.id === "bands").label;
 	assert.deepEqual([named([]), named(["pay"]), named(["pay@by5000$"])], ["Add to Rows in bands…", "Group into bands…", "Change bands…"]);
+});
+
+test("a name given for a comparison is not kept over figures that are not one", () => {
+	assert.equal(staleChangeName("% change", "percentOfParentRow"), true);
+	assert.equal(staleChangeName("Target % change", "normal"), true);
+	assert.equal(staleChangeName("% change", "percentDiffFromPreviousColumn"), false);
+	assert.equal(staleChangeName("Var %", "normal"), true);
+	assert.equal(staleChangeName("Var %", "percentDiffFromValue"), false);
+	assert.equal(staleChangeName("Net sales", "normal"), false);
 });

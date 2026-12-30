@@ -137,3 +137,25 @@ func TestRankCoversTheWholeResult(t *testing.T) {
 		t.Fatalf("top with no count: %d", code)
 	}
 }
+
+func TestTotalsOfColumnsMultipliedTogether(t *testing.T) {
+	handler := application{provider: demo.Provider{}, logger: slog.New(slog.NewTextHandler(io.Discard, nil))}.routes()
+	id := dataEdgeSession(t, handler, `{"source":"DEMO.PUBLIC.RESTAURANT_PERFORMANCE","limit":250}`)
+	ask := func(body string) (int, model.Totals) {
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v1/query-sessions/"+url.PathEscape(id)+"/totals", bytes.NewBufferString(body)))
+		var totals model.Totals
+		_ = json.NewDecoder(recorder.Body).Decode(&totals)
+		return recorder.Code, totals
+	}
+	_, plain := ask(`{"columns":["transactions"]}`)
+	code, product := ask(`{"columns":["net_sales"],"times":["transactions"]}`)
+	if code != http.StatusOK || product.Sum == nil || plain.Sum == nil || *product.Sum <= *plain.Sum || product.Rows != demo.RowCount {
+		t.Fatalf("%d %+v %+v", code, product, plain)
+	}
+	for _, body := range []string{`{"columns":["net_sales","transactions"],"times":["labor_pct"]}`, `{"columns":["net_sales"],"times":["a]*[b"]}`, `{"columns":["net_sales"],"times":["transactions"],"spread":true}`} {
+		if code, _ := ask(body); code == http.StatusOK {
+			t.Fatalf("accepted %s", body)
+		}
+	}
+}

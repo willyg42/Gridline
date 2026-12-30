@@ -274,8 +274,10 @@ const SmallGroupRows = 5
 // Below rows, and those hidden with them so that none gives one away.
 type PivotHidden struct {
 	Below int `json:"below"`
-	Small int `json:"small"`
-	Also  int `json:"also"`
+	// Of names the column whose different values were counted, "" for rows.
+	Of    string `json:"of,omitempty"`
+	Small int    `json:"small"`
+	Also  int    `json:"also"`
 }
 
 // PivotGroupOther is a group of a pivot's rows, by its values of the row

@@ -35,6 +35,8 @@ export function renderProtection() {
 	const pivot = Boolean(state.pivotResult) && !elements.pivotBanner.hidden;
 	const locked = Boolean(editRefusal("content"));
 	elements.formula.readOnly = locked || pivot;
+	// A pivot takes no formula, so it shows no hint to type one.
+	elements.formula.placeholder = pivot ? "" : "Enter a value or formula, for example =SUM(D2:D10)";
 	elements.formula.title = pivot ? "A pivot's cells are worked out from its table and can't be typed in" : locked ? "This worksheet is protected" : "";
 }
 

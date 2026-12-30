@@ -55,7 +55,7 @@ import { otherProblem } from "./pivot-other.js";
 import { closePivotFieldMenu, openPivotFieldMenu } from "./pivot-field-menu.js";
 import { comparesSameDays, sameDaysRequest } from "./same-days.js";
 import { fieldListMove, samePart } from "./pivot-field-keys.js";
-import { addChange, addDifference, chartMeasuresAfter, comparePeriods, comparisonLabel, keptPeriodOf, moveMeasure, periodComparison, pivotFieldMenu, keepLatestPeriods } from "./pivot-field-menu-model.js";
+import { addChange, addDifference, chartMeasuresAfter, comparePeriods, comparisonLabel, keptPeriodOf, moveMeasure, periodComparison, pivotFieldMenu, keepLatestPeriods, staleChangeName } from "./pivot-field-menu-model.js";
 import { clearPivotSelection } from "./pivot-selection.js";
 import { keptCollapsed } from "./pivot-rows.js";
 import { manyValuesWarning, noteDistinct, notePivotGroups, uncheckedField, uncheckedWarning } from "./unique-fields.js";
@@ -1252,7 +1252,7 @@ function renderPivotPanel() {
 	elements.pivotFiscalStart.value = String(draft.fiscalStart || 1);
 	elements.pivotWholePeriods.checked = draft.wholePeriods === true;
 	syncLatestPeriods(draft);
-	syncHideSmall(elements.pivotHideSmall, elements.pivotHideBelow, draft);
+	syncHideSmall(elements.pivotHideSmall, elements.pivotHideBelow, draft, elements.pivotHideOf, offered(draft.hideOf ? [draft.hideOf] : []));
 	setUnavailable(elements.addPivotMeasure, draft.measures.length >= maximumPivotMeasures ? `A pivot takes at most ${maximumPivotMeasures} values` : "");
 	elements.pivotHint.textContent = pivotHint(draft);
 	elements.pivotLive.checked = liveUpdateEnabled();
@@ -1566,6 +1566,7 @@ function openValueSettings(measure) {
 			if (filterUsesRangeInput(operator)) measure.when.valueTo = elements.pivotValueWhenValueTo.value;
 		} else delete measure.when;
 		measure.decimals = decimalsFromInput(elements.pivotValueDecimals.value);
+		if (staleChangeName(elements.pivotValueName.value, measure.showAs)) elements.pivotValueName.value = "";
 		const named = withMeasureName(measure, elements.pivotValueName.value, state.availableColumns);
 		if (named.name) measure.name = named.name;
 		else if (fromOther) measure.name = otherName;
@@ -1683,7 +1684,7 @@ export function pivotRequest(scope = state) {
 		rows: state.pivot.rows, columns: state.pivot.columns, measures, rowRule: requestRowRule(state.pivot, measures, measureKeyOf), limit: leafCap(state.pivot),
 		// The whole pivot's fields go with it, so that a read of only some of its
 		// totals hides the same groups.
-		...(state.pivot.hideBelow ? { hideSmall: { below: state.pivot.hideBelow, rows: state.pivot.rows, columns: state.pivot.columns } } : {}),
+		...(state.pivot.hideBelow ? { hideSmall: { below: state.pivot.hideBelow, ...(state.pivot.hideOf ? { of: state.pivot.hideOf } : {}), rows: state.pivot.rows, columns: state.pivot.columns } } : {}),
 	};
 }
 
@@ -2336,7 +2337,7 @@ export function registerPivotEvents() {
 		}
 		draftChanged();
 	});
-	registerHideSmall(elements.pivotHideSmall, elements.pivotHideBelow, () => state.pivotDraft, draftChanged);
+	registerHideSmall(elements.pivotHideSmall, elements.pivotHideBelow, () => state.pivotDraft, draftChanged, elements.pivotHideOf);
 	registerLatestPeriods(elements.pivotLatestPeriods, () => state.pivotDraft, draftChanged, () => {
 		latestChanged = true;
 		if (state.pivotDraft) syncLatestPeriods(state.pivotDraft);

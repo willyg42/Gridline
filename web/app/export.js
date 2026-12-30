@@ -183,11 +183,17 @@ export const sheetNoteCount = () => Object.values(state.notes || {}).filter((not
 // whole pivot, one line per cell, rather than the table's rows.
 export const exportHeading = (pivotShowing) => (pivotShowing ? "Export full pivot" : "Export all rows");
 
+// absentTotalsNote repeats what the file's record says of totals it lacks.
+const absentTotalsNote = (body) => {
+	const line = (body.record || []).find((each) => each.item === "Totals not in the file");
+	return line ? ` ${line.value}.` : "";
+};
+
 // exportStartedText is the message once the download has started.
 // When the matching row count is known and larger than the limit, it says the
 // file is cut, since the download itself shows no sign of that.
 export function exportStartedText(body, pivotShowing, formatNumber, knownRows = null, editCount = 0, onSheet = false, noteCount = 0) {
-	const note = `${editsNote(editCount, onSheet)}${notesNote(noteCount)}`;
+	const note = `${absentTotalsNote(body)}${editsNote(editCount, onSheet)}${notesNote(noteCount)}`;
 	if (!pivotShowing && Number.isFinite(knownRows) && Number.isFinite(body.rowLimit) && knownRows > body.rowLimit) {
 		return `Export started: only the first ${formatNumber(body.rowLimit)} of ${formatNumber(knownRows)} matching rows fit in one download, as ${body.fileName}. Narrow the filter to get the rest.${note}`;
 	}
@@ -202,7 +208,7 @@ export function exportStartedText(body, pivotShowing, formatNumber, knownRows = 
 // keeps the same warning as exportStartedText about a file that may stop at the
 // row limit.
 export function exportSavedText(body, pivotShowing, formatNumber, knownRows, savedName, editCount = 0, onSheet = false, noteCount = 0) {
-	const note = `${editsNote(editCount, onSheet)}${notesNote(noteCount)}`;
+	const note = `${absentTotalsNote(body)}${editsNote(editCount, onSheet)}${notesNote(noteCount)}`;
 	if (!pivotShowing && Number.isFinite(knownRows) && Number.isFinite(body.rowLimit) && knownRows > body.rowLimit) {
 		return `Saved ${savedName}: only the first ${formatNumber(body.rowLimit)} of ${formatNumber(knownRows)} matching rows fit in one export. Narrow the filter to get the rest.${note}`;
 	}

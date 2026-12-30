@@ -31,8 +31,11 @@ const (
 // and Columns are the fields of the pivot shown, when this request is for only
 // some of its totals: what is hidden is decided over that whole pivot, so that
 // every read of it hides the same cells.
+// Of, when set, is a column whose different values are counted instead of
+// rows ("fewer than 5 employees"), for a table with several rows per person.
 type PivotSmallGroups struct {
 	Below   int      `json:"below"`
+	Of      string   `json:"of,omitempty"`
 	Rows    []string `json:"rows,omitempty"`
 	Columns []string `json:"columns,omitempty"`
 }
@@ -67,7 +70,14 @@ func validateSmallGroups(spec *PivotSpec) error {
 	if asked.Below < minimumHideBelow || asked.Below > maximumHideBelow {
 		return fmt.Errorf("groups can be hidden below %d to %d rows", minimumHideBelow, maximumHideBelow)
 	}
-	whole := PivotSmallGroups{Below: asked.Below, Rows: slices.Clone(asked.Rows), Columns: slices.Clone(asked.Columns)}
+	whole := PivotSmallGroups{Below: asked.Below, Of: strings.TrimSpace(asked.Of), Rows: slices.Clone(asked.Rows), Columns: slices.Clone(asked.Columns)}
+	// A difference of two such counts is not the count of the rest, so a
+	// condition or a date rule could leave a small group to be worked out.
+	if whole.Of != "" && slices.ContainsFunc(spec.Measures, func(measure AggregateMeasure) bool {
+		return !measure.Support && (measure.When != nil || measure.TimeRule != "")
+	}) {
+		return errors.New("hiding groups by the different values of a column does not work with a value that has a condition or a date rule: count rows instead")
+	}
 	if len(whole.Rows)+len(whole.Columns) == 0 {
 		whole.Rows, whole.Columns = slices.Clone(spec.Rows), slices.Clone(spec.Columns)
 	}
@@ -89,8 +99,10 @@ func validateSmallGroups(spec *PivotSpec) error {
 // WithRowSupport adds to a pivot's values the row counts they are worked out
 // from, and gives the place of each value's own among them: every row of the
 // cell comes first, then, for each value, the rows that hold a value and meet
-// its condition. The browser never sees them.
-func WithRowSupport(measures []AggregateMeasure) (all []AggregateMeasure, cell int, own []int) {
+// its condition. The browser never sees them. With `of`, what is counted is
+// its different values instead: the place of all of a cell's is `people`
+// (-1 without it), and each value's own is over the rows that hold one.
+func WithRowSupport(measures []AggregateMeasure, of string) (all []AggregateMeasure, cell, people int, own []int) {
 	all = slices.Clone(measures)
 	place := func(support AggregateMeasure) int {
 		key := strings.ToLower(AggregateColumnKey(support))
@@ -101,8 +113,19 @@ func WithRowSupport(measures []AggregateMeasure) (all []AggregateMeasure, cell i
 		all = append(all, support)
 		return len(all) - 1
 	}
-	cell = place(AggregateMeasure{Function: "count"})
+	cell, people = place(AggregateMeasure{Function: "count"}), -1
+	if of != "" {
+		people = place(AggregateMeasure{Function: "distinct", Column: of})
+	}
 	for _, measure := range measures {
+		if of != "" {
+			if measure.Column == "" || strings.EqualFold(measure.Column, of) {
+				own = append(own, people)
+			} else {
+				own = append(own, place(AggregateMeasure{Function: "distinct", Column: of, When: &Filter{Column: measure.Column, Operator: "is_not_blank"}}))
+			}
+			continue
+		}
 		support := AggregateMeasure{Function: "count", Column: measure.Column, When: measure.When}
 		// A balance on the last date is worked out from that day's rows alone.
 		if rule := strings.ToLower(strings.TrimSpace(measure.TimeRule)); rule == "last" || rule == "first" {
@@ -110,7 +133,7 @@ func WithRowSupport(measures []AggregateMeasure) (all []AggregateMeasure, cell i
 		}
 		own = append(own, place(support))
 	}
-	return all, cell, own
+	return all, cell, people, own
 }
 
 // ShownMeasures is how many of a query's values were asked for, the row counts
@@ -214,7 +237,10 @@ type maskCell struct {
 
 // SmallGroupMask says what a pivot hides, at every level of its totals.
 type SmallGroupMask struct {
-	below         int64
+	below int64
+	// distinct says the counts after the first are of the different values of
+	// a column, which do not add up over cells: each total's are read too.
+	distinct      bool
 	rows, columns *maskAxis
 	cells         map[[2]int]*maskCell
 	leaves        [][2]int
@@ -237,9 +263,21 @@ type SmallGroupMask struct {
 // `conditions` name what each count of a cell's Supports is of (every row, or
 // those that meet a condition).
 func NewSmallGroupMask(below int, conditions []string, cells []SmallGroupCell) *SmallGroupMask {
-	mask := &SmallGroupMask{below: int64(below), rows: newMaskAxis(), columns: newMaskAxis(), cells: map[[2]int]*maskCell{}}
+	return newSmallGroupMask(below, false, withDifferences(conditions, cells), nil)
+}
+
+// NewDistinctGroupMask is NewSmallGroupMask by the different values of a
+// column: a cell's Supports are its rows, then the values in them. `totals`
+// are every subtotal and total of the pivot, by their leading row and column
+// labels, with the same counts read for them.
+func NewDistinctGroupMask(below int, cells, totals []SmallGroupCell) *SmallGroupMask {
+	return newSmallGroupMask(below, true, cells, totals)
+}
+
+func newSmallGroupMask(below int, distinct bool, cells, totals []SmallGroupCell) *SmallGroupMask {
+	mask := &SmallGroupMask{below: int64(below), distinct: distinct, rows: newMaskAxis(), columns: newMaskAxis(), cells: map[[2]int]*maskCell{}}
 	extremes := make([][]SmallGroupExtreme, 0, len(cells))
-	for _, each := range withDifferences(conditions, cells) {
+	for _, each := range cells {
 		row, column := mask.rows.leaf(each.Rows), mask.columns.leaf(each.Columns)
 		mask.leaves = append(mask.leaves, [2]int{row, column})
 		extremes = append(extremes, each.Extremes)
@@ -254,6 +292,11 @@ func NewSmallGroupMask(below int, conditions []string, cells []SmallGroupCell) *
 					cell.supports[index] += support
 				}
 			}
+		}
+	}
+	for _, total := range totals {
+		if cell := mask.at(total.Rows, total.Columns); cell != nil {
+			copy(cell.supports, total.Supports)
 		}
 	}
 	for _, cell := range mask.cells {
@@ -312,6 +355,10 @@ func withDifferences(conditions []string, cells []SmallGroupCell) []SmallGroupCe
 
 // small says a cell, or a part of it a value is of, has some rows but too few.
 func (mask *SmallGroupMask) small(cell *maskCell) bool {
+	// Rows that name nobody are counted as nobody, so they are small too.
+	if mask.distinct && cell.supports[0] > 0 && cell.supports[1] < mask.below {
+		return true
+	}
 	return slices.ContainsFunc(cell.supports, func(rows int64) bool { return rows > 0 && rows < mask.below })
 }
 
@@ -389,7 +436,14 @@ func (mask *SmallGroupMask) steps(axis *maskAxis, beside map[[2]int][]int, node,
 // the first is too small for.
 func (mask *SmallGroupMask) enoughTogether(own, other *maskCell) bool {
 	for index, rows := range own.supports {
-		if rows > 0 && rows < mask.below && rows+other.supports[index] < mask.below {
+		together := rows + other.supports[index]
+		few := rows > 0 && rows < mask.below
+		if mask.distinct && index > 0 {
+			// The same ones may be in both.
+			together = max(rows, other.supports[index])
+			few = own.supports[0] > 0 && rows < mask.below
+		}
+		if few && together < mask.below {
 			return false
 		}
 	}
@@ -467,6 +521,9 @@ func (mask *SmallGroupMask) moves(across, along maskStep) bool {
 				change = -by
 			}
 			rows := cell.supports[0]
+			if mask.distinct {
+				rows = cell.supports[1]
+			}
 			switch moved := rows + change; {
 			case rows < mask.below:
 				return moved >= 1 && moved < mask.below
@@ -571,6 +628,15 @@ func (mask *SmallGroupMask) GivesAway(rows, columns []any, extreme int) bool {
 // Below is the fewest rows a group shown has.
 func (mask *SmallGroupMask) Below() int { return int(mask.below) }
 
+// Rule names what is hidden: "groups of fewer than 5 rows", or of different
+// values of a column.
+func (hidden *PivotHidden) Rule() string {
+	if hidden.Of != "" {
+		return fmt.Sprintf("groups of fewer than %d different values of %s", hidden.Below, hidden.Of)
+	}
+	return fmt.Sprintf("groups of fewer than %d rows", hidden.Below)
+}
+
 // Add counts one value written or shown, if it is hidden.
 func (hidden *PivotHidden) Add(value any) {
 	switch mark, ok := value.(HiddenCell); {
@@ -585,7 +651,7 @@ func (hidden *PivotHidden) Add(value any) {
 // Text says what was hidden: "groups of fewer than 5 rows: 3 values show <5,
 // and 2 more show \"hidden\", as a total less the others would give one away".
 func (hidden *PivotHidden) Text() string {
-	text := fmt.Sprintf("groups of fewer than %d rows", hidden.Below)
+	text := hidden.Rule()
 	if hidden.Small+hidden.Also == 0 {
 		return text + ": there were none"
 	}

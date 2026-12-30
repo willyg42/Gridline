@@ -128,6 +128,12 @@ const conditionPart = /\(\s*(?:(?:'(?:[^']|'')+'|[A-Za-z_][\w.]*)!)?\$?[A-Za-z]{
 export function answeredFrom(expression) {
 	const source = String(expression || "");
 	if (/^=\s*SUMPRODUCT\s*\(/i.test(source)) return source.replace(conditionPart, "1");
+	// SUMIF and AVERAGEIF answer with their third range, not the one they test.
+	const tested = /^=\s*(?:(?:IFERROR|IFNA)\s*\(\s*)?(?:SUMIF|AVERAGEIF)\s*\(/i.exec(source);
+	if (tested) {
+		const summed = callArguments(source, tested[0].length)[2];
+		return summed ? `=${summed}` : source;
+	}
 	const lookup = lookupStart.exec(source);
 	if (!lookup) return source;
 	const parts = callArguments(source, lookup[0].length);

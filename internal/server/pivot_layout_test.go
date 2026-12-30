@@ -656,7 +656,7 @@ func TestTheLatestMonthNamesItsLowestRegionByAttainment(t *testing.T) {
 		}
 		return grand
 	}, 2)
-	if got := headlineText(laid, "", ""); !strings.Contains(got, "Sep 2026, the latest complete period\n  Sum of Net sales: $16.00\n  Attainment: 99.0%\n  Highest Region by Attainment: East, Attainment ") || !strings.Contains(got, "\n  Lowest Region by Attainment: West, Attainment 96.0%\n") {
+	if got := headlineText(laid, "", ""); !strings.Contains(got, "Sep 2026, the latest complete period\n  Sum of Net sales: $16.00\n  Attainment: 99.0%\n  Highest Region by Attainment: East, ") || !strings.Contains(got, "\n  Lowest Region by Attainment: West, 96.0%\n") {
 		t.Errorf("the highest, then the lowest region by attainment in the latest month: %q", got)
 	}
 	columns[3].Header = "Sum of Net sales (% of Sum of Target sales)"
@@ -677,7 +677,7 @@ func TestAWarehouseLabelIsOnePlainLineInTheMessage(t *testing.T) {
 	}
 	laid := &model.SliceExportStream{Headline: []model.ExportHeadline{{Column: model.ExportColumn{Header: "Sales", Type: "currency"}, Value: 1}}, Period: "Sep 2026", PeriodHeadline: []model.ExportHeadline{{Column: model.ExportColumn{Header: "Sales", Type: "currency"}, Value: 1}},
 		Lowest: &model.ExportLowest{Field: "Region", Label: "West\nBcc: x", Item: model.ExportHeadline{Column: model.ExportColumn{Header: "Attainment", Type: "number", Format: "0.0%"}, Value: 0.962}, Mark: "U"}}
-	if got := headlineText(laid, "", ""); !strings.Contains(got, "  Lowest Region by Attainment: West Bcc: x, Attainment 96.2% U\n") {
+	if got := headlineText(laid, "", ""); !strings.Contains(got, "  Lowest Region by Attainment: West Bcc: x, 96.2% U\n") {
 		t.Errorf("the lowest region on one line, with its mark: %q", got)
 	}
 }
@@ -1270,7 +1270,7 @@ func TestAMessageNamesAListsHighestAndLowestRows(t *testing.T) {
 		return grand
 	}, 2)
 	text := headlineText(laid, "Top restaurants", "")
-	for _, want := range []string{"Top restaurants · Grand total\n  Sum of Net sales: $100.00\n", "  Highest Restaurant by Sum of Net sales: R2, Sum of Net sales $50.00; its Share of revenue 50.0%\n", "  Lowest Restaurant by Sum of Net sales: R3, Sum of Net sales $20.00; its Share of revenue 20.0%\n"} {
+	for _, want := range []string{"Top restaurants · Grand total\n  Sum of Net sales: $100.00\n", "  Highest Restaurant by Sum of Net sales: R2, $50.00; its Share of revenue 50.0%\n", "  Lowest Restaurant by Sum of Net sales: R3, $20.00; its Share of revenue 20.0%\n"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("message lacks %q:\n%s", want, text)
 		}

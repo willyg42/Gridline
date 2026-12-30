@@ -8,11 +8,13 @@ import { chartValueText, isPie } from "./chart-view.js";
 export function chartTable(data, { rowLabel = "", valueLabel = "Value", yLabel = "" } = {}) {
 	const { categories, series, config } = data;
 	const text = (value) => chartValueText(value, data.measure);
-	if (config.type === "kpi") return { headings: ["", valueLabel], rows: [["Total", text(data.total)]] };
+	// A hidden figure reads as its mark, not as the dash of a zero or a blank.
+	const marked = (value, mark) => mark || text(value);
+	if (config.type === "kpi") return { headings: ["", valueLabel], rows: [["Total", marked(data.total, data.totalMark)]] };
 	if (isPie(config.type)) {
 		const sum = data.totals.reduce((total, value) => total + (value > 0 ? value : 0), 0);
-		const share = (value) => (value > 0 && sum ? `${((value / sum) * 100).toFixed(1)}%` : "—");
-		return { headings: [rowLabel, valueLabel, "Share"], rows: categories.map((category, index) => [category.label, text(data.totals[index]), share(data.totals[index])]) };
+		const share = (value, mark) => mark || (value > 0 && sum ? `${((value / sum) * 100).toFixed(1)}%` : "—");
+		return { headings: [rowLabel, valueLabel, "Share"], rows: categories.map((category, index) => [category.label, marked(data.totals[index], data.totalMarks?.[index]), share(data.totals[index], data.totalMarks?.[index])]) };
 	}
 	if (config.type === "scatter") {
 		const several = series.length > 1;
@@ -23,7 +25,7 @@ export function chartTable(data, { rowLabel = "", valueLabel = "Value", yLabel =
 	}
 	return {
 		headings: [rowLabel, ...(series.length > 1 ? series.map((item) => item.label) : [valueLabel])],
-		rows: categories.map((category, index) => [category.label, ...series.map((item) => text(item.values[index]))]),
+		rows: categories.map((category, index) => [category.label, ...series.map((item) => marked(item.values[index], item.hidden?.[index]))]),
 	};
 }
 

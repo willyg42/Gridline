@@ -758,7 +758,7 @@ function pivotFacts() {
 	const chart = exportedChart();
 	return {
 		pivot: true, chart, chartWritten: Boolean(exportChart(chart, positions)), plain, everyRow,
-		other: otherShown(state.pivot) || groupOtherShown(state.pivot), wholePeriods: leavesOutPartials(state.pivot), latestPeriods: state.pivot.latestPeriods, hideBelow: state.pivot.hideBelow,
+		other: otherShown(state.pivot) || groupOtherShown(state.pivot), wholePeriods: leavesOutPartials(state.pivot), latestPeriods: state.pivot.latestPeriods, hideBelow: state.pivot.hideBelow, hideOf: state.pivot.hideOf ? state.availableColumns.find((column) => column.key === state.pivot.hideOf)?.label || state.pivot.hideOf : "",
 		leftOut: why && source ? `Values from ${otherTableName(source)} are not in the file: ${why}.` : "",
 	};
 }

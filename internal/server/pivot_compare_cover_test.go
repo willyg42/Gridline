@@ -20,6 +20,7 @@ type coveredMonths struct {
 	Covers []struct {
 		Name                  string
 		Filters, PivotFilters []model.Filter
+		Data                  model.DateSpan
 		Cover                 *struct {
 			Cut          []string
 			Every, Mixed bool
@@ -60,7 +61,7 @@ func TestTheDaysAFilterCoversOfAMonthAreThoseTheScreenCounts(t *testing.T) {
 	fixture, today := readCoveredMonths(t)
 	has := func(column string) bool { return column != "restaurant" }
 	for _, each := range fixture.Covers {
-		cover := model.DateCoverOf(each.Filters, each.PivotFilters, "business_date", "month", has, today)
+		cover := model.DateCoverOf(each.Filters, each.PivotFilters, "business_date", "month", has, each.Data, today)
 		if (cover == nil) != (each.Cover == nil) {
 			t.Errorf("%s: cover = %+v", each.Name, cover)
 			continue
@@ -98,7 +99,7 @@ func TestTheDaysAFilterCoversOfAMonthAreThoseTheScreenCounts(t *testing.T) {
 
 func TestCutMonthsAreSharedByDaysAtEveryLevel(t *testing.T) {
 	fixture, today := readCoveredMonths(t)
-	cover := model.DateCoverOf(fixture.Shared.Filters, nil, "business_date", "month", nil, today)
+	cover := model.DateCoverOf(fixture.Shared.Filters, nil, "business_date", "month", nil, model.DateSpan{}, today)
 	quarterOf := map[string]string{"2026-08": "2026-07", "2026-09": "2026-07", "2026-10": "2026-10"}
 	// levelOf is the table read whole, for the cut months alone, by some fields.
 	levelOf := func(by func(region, month string) []any, fields int, months bool) *comparedCells {
@@ -285,5 +286,31 @@ func TestACutMonthOfATableThatHidesSmallGroupsIsNotAddedToWholeOnes(t *testing.T
 	record := recordMap(sheets["xl/worksheets/sheet2.xml"])
 	if text := record[monthsSharedItem]; !strings.Contains(text, "are shared by days") || !strings.Contains(text, "could give a small group away") {
 		t.Errorf("record = %q", text)
+	}
+}
+
+// Steward, round 37: a filter with no end kept the whole of the last month's
+// target while its sales stopped mid-month. The data ends Oct 27, so it gives
+// what a filter up to then gives.
+func TestAFilterWithNoEndSharesTheMonthTheDataEndsIn(t *testing.T) {
+	read := func(filters string) (any, string) {
+		body := fmt.Sprintf(`{"fileName":"F","format":"xlsx","pivot":{"source":"%s","rows":["business_date@month"],"columns":[],"measures":[{"function":"sum","column":"net_sales"}],"limit":5000%s},"pivotOptions":{"layout":{},"compare":{"source":"DEMO.PUBLIC.SALES_TARGETS","rows":["month@month"],"columns":[],"measures":[{"function":"sum","column":"target_sales"}],"limit":5000%s},"values":[{"measure":0,"name":"Sales"},{"measure":1,"name":"Target"}]}}`,
+			demoSource, strings.ReplaceAll(filters, "COLUMN", "business_date"), strings.ReplaceAll(filters, "COLUMN", "month"))
+		handler := identityApp().routes()
+		code, created, text := createExport(handler, "ana", body)
+		if code != 201 {
+			t.Fatalf("create: %d %s", code, text)
+		}
+		sheets := sheetsOf(t, do(handler, "ana", "GET", "/api/v1/exports/"+created.ID+"/download", "").Body.Bytes())
+		lines := sheetLines(sheets["xl/worksheets/sheet1.xml"])
+		return lines[len(lines)-1]["C"], recordMap(sheets["xl/worksheets/sheet2.xml"])[monthsSharedItem]
+	}
+	open, record := read(`,"filters":[{"column":"COLUMN","operator":"on_or_after","value":"2026-09-15"}]`)
+	closed, _ := read(`,"filters":[{"column":"COLUMN","operator":"between","value":"2026-09-15","valueTo":"2026-10-27"}]`)
+	if math.Abs(number(open)-number(closed)) > 1 || number(open) <= 0 {
+		t.Errorf("the target is %v with no end, %v up to the data's end", open, closed)
+	}
+	if !strings.Contains(record, "data that ends Oct 27, 2026") || !strings.Contains(record, "Oct 2026 (27 of 31 days)") {
+		t.Errorf("record = %q", record)
 	}
 }

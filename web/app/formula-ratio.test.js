@@ -29,3 +29,10 @@ test("money over a count keeps the money format", () => {
 	assert.equal(ratioFormat("=B2/D2", isMoney), "percent");
 	assert.equal(ratioFormat("=A2/GETPIVOTDATA(\"Orders\",Pivot!A1)", isMoney), "");
 });
+
+test("a ratio worked out under LET names is a ratio too", () => {
+	assert.equal(ratioFormat("=LET(x,SUMIFS('Worksheet 1'!E:E,'Worksheet 1'!C:C,\"West\"),x/A3)"), "percent");
+	assert.equal(ratioFormat("=LET(a,B2,b,a*2,b)"), "", "no division");
+	assert.equal(ratioFormat("=LET(a,B2,b,C2,a/b*100)"), "number");
+	assert.equal(ratioFormat("=LET(a,B2,a/12)"), "", "money over a typed number stays money");
+});

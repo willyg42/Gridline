@@ -97,11 +97,16 @@ const groupsKeep = (groups, test) => groups.every((group) => (group.or ? group.f
 // column `other` of the table it is compared with; `has` says which other
 // columns that table has. null when no filter cuts a month.
 //
+// data is the first and last date of the whole of the pivot's table
+// ({ first, last, monthStarts }): the month it starts or ends in is cut too,
+// so a filter with no end keeps the same share as one that ends where the data
+// does.
+//
 // cut are the months ("2026-09") kept in part, and every says all are (a
 // filter on the day of the week). mixed says the date is joined by OR to
 // another column, so no figure can be shared. widened are the filters that
 // read whole months. share gives a month's covered days, of how many.
-export function dateCover(request, own, other, has = () => true, today = new Date()) {
+export function dateCover(request, own, other, has = () => true, today = new Date(), data = null) {
 	const all = [...(request?.filters || []), ...(request?.pivotFilters || []).map((filter) => ({ ...filter, group: `pivot:${groupOf(filter)}` }))];
 	const byName = new Map();
 	for (const filter of all) {
@@ -124,7 +129,12 @@ export function dateCover(request, own, other, has = () => true, today = new Dat
 	// narrows it as it is; one that does cannot be taken apart from it.
 	const mixed = reaching.some((group) => group.mixed && cutsOf([group]).any);
 	const groups = reaching.filter((group) => !group.mixed);
-	const { cut, every, any } = cutsOf(groups);
+	// Monthly figures are dated by the first of their month, and stand for all of it.
+	const [dataFirst, dataLast] = data?.monthStarts ? [Number.NaN, Number.NaN] : [timeOf(data?.first), timeOf(data?.last)];
+	const outsideData = (time) => (time > dataLast && time <= monthEnd(dataLast)) || (time < dataFirst && time >= monthStart(dataFirst));
+	const filtered = (time) => groupsKeep(groups, (filter) => keeps(filter, time));
+	const covers = (time) => !outsideData(time) && filtered(time);
+	const { cut, every, any } = cutsOf(groups, covers, [dataFirst, dataLast].filter(Number.isFinite).map((time) => iso(time).slice(0, 7)));
 	if (!any && !mixed) return null;
 	const wide = groups.flatMap((group) => {
 		const filters = group.filters.map(widened);
@@ -134,34 +144,34 @@ export function dateCover(request, own, other, has = () => true, today = new Dat
 	});
 	const shares = new Map();
 	const share = (month) => {
-		if (!shares.has(month)) shares.set(month, shareOf(groups, month));
+		if (!shares.has(month)) shares.set(month, shareOf(covers, month));
 		return shares.get(month);
 	};
-	return { own, other, cut, every, mixed, widened: wide, share, covers: (time) => groupsKeep(groups, (filter) => keeps(filter, time)) };
+	return { own, other, cut, every, mixed, widened: wide, share, covers, filtered, outsideData, dataFirst, dataLast, filters: groups.length > 0 };
 }
 
-function shareOf(groups, month) {
+function shareOf(covers, month) {
 	const first = timeOf(`${month}-01`);
 	if (!Number.isFinite(first)) return { covered: 0, days: 0 };
 	let covered = 0, days = 0;
 	for (let time = first; time <= monthEnd(first); time += dayMs) {
 		days += 1;
-		if (groupsKeep(groups, (filter) => keeps(filter, time))) covered += 1;
+		if (covers(time)) covered += 1;
 	}
 	return { covered, days };
 }
 
-function cutsOf(groups) {
+function cutsOf(groups, covers = (time) => groupsKeep(groups, (filter) => keeps(filter, time)), dataMonths = []) {
 	const filters = groups.flatMap((group) => group.filters);
 	const every = filters.some(({ filter }) => filter.operator === "on_weekday");
-	const months = [...new Set(filters.flatMap(({ first, last }) => (first === undefined ? [] : [iso(first).slice(0, 7), iso(last).slice(0, 7)])))].sort();
+	const months = [...new Set([...dataMonths, ...filters.flatMap(({ first, last }) => (first === undefined ? [] : [iso(first).slice(0, 7), iso(last).slice(0, 7)]))])].sort();
 	// A month that the whole-month filters leave out is not read at all.
 	const reads = (month) => groupsKeep(groups, (read) => {
 		const wide = widened(read);
 		return !wide || keeps(read.spans && wide.operator === read.filter.operator ? read : readFilter(wide, new Date()), timeOf(`${month}-01`));
 	});
 	const cut = months.filter((month) => {
-		const { covered, days } = shareOf(groups, month);
+		const { covered, days } = shareOf(covers, month);
 		return covered < days && reads(month);
 	});
 	return { cut, every, any: every || cut.length > 0 };
@@ -170,7 +180,7 @@ function cutsOf(groups) {
 // underCover is a request to the compared table with its months read whole:
 // its own date filters make way, but for those joined by OR to another column's.
 export function underCover(asked, cover) {
-	if (cover.mixed) return asked;
+	if (cover.mixed || !cover.filters) return asked;
 	const without = (filters = []) => {
 		const tied = new Set(filters.filter((filter) => isOr(filter) && filter.column !== cover.other).map(groupOf));
 		return filters.filter((filter) => filter.column !== cover.other || tied.has(groupOf(filter)));
@@ -305,16 +315,39 @@ export function shareAnswer(answer, cells, cover, { rows = [], columns = [], spr
 
 const monthName = (month) => new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(timeOf(`${month}-01`)));
 
+const shortDay = (time) => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }).format(new Date(time));
+
+// coveredBy says what left days of the months out: the date filter, the
+// data's own start or end, or both, as the start of a sentence.
+function coveredBy(cover, months) {
+	let byFilter = false, byStart = false, byEnd = false;
+	for (const month of months) {
+		const first = timeOf(`${month}-01`);
+		for (let time = first; time <= monthEnd(first); time += dayMs) {
+			if (!cover.filtered(time)) byFilter = true;
+			else if (!cover.outsideData(time)) continue;
+			else if (time > cover.dataLast) byEnd = true;
+			else byStart = true;
+		}
+	}
+	const runs = byStart && byEnd ? `runs from ${shortDay(cover.dataFirst)} to ${shortDay(cover.dataLast)}` : byEnd ? `ends ${shortDay(cover.dataLast)}` : byStart ? `starts ${shortDay(cover.dataFirst)}` : "";
+	if (!runs) return "The date filter covers part of ";
+	return byFilter ? `The date filter, and data that ${runs}, cover part of ` : `The data ${runs} and covers part of `;
+}
+
 // coverText says how the cut months were shared, given those the compared
 // table has a value for: "The date filter covers part of Sep 2026 (16 of 30
-// days), so that month's values from SALES_TARGETS are shared by days". A file and its
-// email say the same (DateCover.Text).
+// days), so that month's values from SALES_TARGETS are shared by days", or "The
+// data ends Oct 27, 2026 and covers part of Oct 2026 (27 of 31 days), ...". A
+// file and its email say the same (DateCover.Text).
 export function coverText(cover, table, { months = [], blanks = false, tooMany = false } = {}) {
 	if (cover.mixed) return `A date filter joined by OR to another field covers months in part, so ${table}'s values, set by month, are blank`;
-	if (tooMany && cover.hides) return `The date filter covers some months in part, and ${table} hides its small groups, so its values are blank where they fall: a part of a month beside a whole one could give a small group away`;
-	if (tooMany) return `The date filter covers some months in part, and ${table} has too many values to share them by days, so its values are blank where they fall`;
-	const parts = months.map((month) => ({ month, ...cover.share(month) })).filter(({ covered, days }) => covered !== days).map(({ month, covered, days }) => `${monthName(month)} (${covered} of ${days} days)`);
+	const some = `The ${cover.filters ? "date filter" : "data"} covers some months in part`;
+	if (tooMany && cover.hides) return `${some}, and ${table} hides its small groups, so its values are blank where they fall: a part of a month beside a whole one could give a small group away`;
+	if (tooMany) return `${some}, and ${table} has too many values to share them by days, so its values are blank where they fall`;
+	const cut = months.map((month) => ({ month, ...cover.share(month) })).filter(({ covered, days }) => covered !== days);
+	const parts = cut.map(({ month, covered, days }) => `${monthName(month)} (${covered} of ${days} days)`);
 	if (!parts.length) return "";
 	const named = parts.length === 1 ? parts[0] : parts.length <= 3 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : `${parts.length} months`;
-	return `The date filter covers part of ${named}, so ${parts.length === 1 ? "that month's" : "those months'"} values from ${table} are shared by days${blanks ? "; a value that does not add up over days (an average, a distinct count) is blank there" : ""}${cover.hides ? "; a total that would take part of a month from a whole one is blank, as it could give a small group away" : ""}`;
+	return `${coveredBy(cover, cut.map(({ month }) => month))}${named}, so ${parts.length === 1 ? "that month's" : "those months'"} values from ${table} are shared by days${blanks ? "; a value that does not add up over days (an average, a distinct count) is blank there" : ""}${cover.hides ? "; a total that would take part of a month from a whole one is blank, as it could give a small group away" : ""}`;
 }

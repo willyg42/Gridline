@@ -4,7 +4,7 @@
 // formula-assistant-model.js and the formula parsing in formula-authoring.js.
 import { formulaDiagnostic, formulaFunctions, formulaSuggestions, helpForMode, insertFormulaSuggestion } from "./globals.js";
 import { state } from "./state.js";
-import { activeFunctionName, movedSuggestionIndex, selectedSuggestionIndex, shouldShowAssistant, suggestionsAnnouncement } from "./formula-assistant-model.js";
+import { activeFunctionName, coversPointing, movedSuggestionIndex, selectedSuggestionIndex, shouldShowAssistant, suggestionsAnnouncement } from "./formula-assistant-model.js";
 import { announce, cancelAnnouncement } from "./announce.js";
 import { columnByNameProblem } from "./column-by-name.js";
 import { offeredColumns } from "./restricted-columns.js";
@@ -46,7 +46,8 @@ export function renderFormulaAssistant(input, panel, mode, selectedIndexOverride
 	const picked = Number.isInteger(selectedIndexOverride);
 	formulaEditorState.set(input, { input, panel, mode, items, selectedIndex, picked });
 	panel.replaceChildren();
-	const shown = shouldShowAssistant(input.value, document.activeElement === input);
+	const shown = shouldShowAssistant(input.value, document.activeElement === input)
+		&& !(mode === "cell" && coversPointing(input.value.slice(0, input.selectionStart ?? input.value.length), state.heldFormula, state.activeWorksheetId));
 	describeAsCombobox(input, shown ? items : [], selectedIndex, prior, mode);
 	if (!shown) {
 		panel.hidden = true;

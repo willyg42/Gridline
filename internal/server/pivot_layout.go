@@ -2590,6 +2590,10 @@ func buildLayout(ticket model.ExportTicket, leaf *pivotLines, level func(int, bo
 	}
 	if laid.Chart != nil {
 		laid.Chart.Partial, laid.Chart.PartialNote = partialChartCells(ticket, laid.Chart, rows, leaves, leafLabels, acrossOf)
+		// A chart draws nothing for a hidden figure, which is not a zero.
+		if ticket.Pivot.HideSmall != nil && chartHidesValues(laid.Chart, rows, leaves) {
+			laid.Chart.PartialNote = strings.TrimPrefix(laid.Chart.PartialNote+" · Hidden groups are not drawn: they are not zero", " · ")
+		}
 	}
 	// A list of one field (restaurants, regions) without periods: the message
 	// names its highest and lowest rows, with their values, beside the total.
@@ -2709,6 +2713,22 @@ func latestWholeLabel(ticket model.ExportTicket, field string) string {
 		}
 	}
 	return ""
+}
+
+// chartHidesValues is whether the chart reads a hidden figure.
+func chartHidesValues(chart *model.ExportChart, rows [][]any, leaves []int) bool {
+	for _, row := range leaves {
+		for _, series := range chart.Series {
+			value := rows[row][series.Column]
+			if total, ok := value.(totalCell); ok {
+				value = total.value
+			}
+			if model.IsHidden(value) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // partialChartCells are the chart's cells of a period the data covers only in

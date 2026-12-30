@@ -278,6 +278,12 @@ export function typedFilter({ column, operator, value = "", valueTo = "" }, colu
 			filter[field] = parsed;
 		}
 	}
+	// A date typed into the box in another order can read as the year 60915.
+	if (columnType === "date" && operator !== "in_list") {
+		for (const field of range ? ["value", "valueTo"] : ["value"]) {
+			if (!/^[1-9]\d{3}-\d\d-\d\d$/.test(filter[field])) return { problem: `"${filter[field]}" is not a date this can use. Type it in the box's own order, or pick it from the calendar.`, field };
+		}
+	}
 	return { filter };
 }
 

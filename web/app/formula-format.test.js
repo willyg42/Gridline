@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { firstReferencedColumn, inheritedNumberFormat, inheritedPivotFormat, inheritedSheetColumnFormat } from "./formula-format.js";
+import { answeredFrom, firstReferencedColumn, inheritedNumberFormat, inheritedPivotFormat, inheritedSheetColumnFormat } from "./formula-format.js";
 
 const columns = [{ type: "text" }, { type: "date" }, { type: "text" }, { type: "text" }, { type: "currency" }, { type: "number" }, { type: "percent" }];
 
@@ -111,4 +111,9 @@ test("a SUMPRODUCT takes its format from what it adds up, not from its condition
 	const columns = () => [{ type: "text" }, { type: "currency" }];
 	for (const formula of ['=SUMPRODUCT((Orders!A:A="West")*Orders!B:B)', '=SUMPRODUCT(--(Orders!A:A="West"), Orders!B:B)']) assert.equal(inheritedSheetColumnFormat(answeredFrom(formula), columns), "currency", formula);
 	assert.equal(inheritedSheetColumnFormat(answeredFrom('=SUMPRODUCT(--(Orders!A:A="West"))'), columns), "");
+});
+
+test("SUMIF and AVERAGEIF read as the range they add up", () => {
+	assert.equal(answeredFrom("=SUMIF('Worksheet 1'!C:C,\"West\",'Worksheet 1'!E:E)"), "='Worksheet 1'!E:E");
+	assert.equal(answeredFrom("=AVERAGEIF(E:E,\">5\")"), "=AVERAGEIF(E:E,\">5\")");
 });

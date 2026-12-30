@@ -86,6 +86,14 @@ func CalendarFilterBucket(operator string) string {
 	return ""
 }
 
+// columnName is what a person calls a column, for what is said to them.
+func columnName(column Column) string {
+	if column.Label != "" {
+		return column.Label
+	}
+	return column.Key
+}
+
 func ValidateFilter(column Column, filter Filter) error {
 	allowed := map[string]map[string]bool{
 		"text":     {"equals": true, "not_equals": true, "contains": true, "not_contains": true, "starts_with": true, "ends_with": true, "in_list": true, "is_blank": true, "is_not_blank": true},
@@ -135,11 +143,11 @@ func ValidateFilter(column Column, filter Filter) error {
 	}
 	if column.Type == "date" {
 		if _, err := time.Parse("2006-01-02", filter.Value); err != nil {
-			return fmt.Errorf("filter value for %q must use YYYY-MM-DD", column.Key)
+			return fmt.Errorf("filter value for %s must use YYYY-MM-DD", columnName(column))
 		}
 		if FilterUsesRange(filter.Operator) {
 			if _, err := time.Parse("2006-01-02", filter.ValueTo); err != nil {
-				return fmt.Errorf("second filter value for %q must use YYYY-MM-DD", column.Key)
+				return fmt.Errorf("second filter value for %s must use YYYY-MM-DD", columnName(column))
 			}
 		}
 	}

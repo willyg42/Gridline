@@ -306,6 +306,8 @@ function goToSheet(id) {
 	}
 	state.heldFormula = { sheetId: home };
 	keepTyping(() => actions.switchWorksheet(id));
+	// The list left open would lie over the cells about to be clicked.
+	renderFormulaAssistant(elements.formula, elements.cellFormulaAssistant, "cell");
 }
 
 // keepTyping runs a change of worksheet with the formula, its caret and the

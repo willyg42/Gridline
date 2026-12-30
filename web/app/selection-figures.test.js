@@ -85,3 +85,10 @@ test("the sheet tabs' room does not depend on the figures' length", () => {
 	assert.match(styles, /\.selection-area \{ flex: 1 1 0; min-width: \d+px;/);
 	assert.match(styles, /\.selection-figures \{ flex: 1 1 0; min-width: 0;/);
 });
+
+test("the note about typed values is short in the bar and gives way to the sum", async () => {
+	const { figuresThatFit, shortFigure } = await import("./selection-figures.js");
+	assert.equal(shortFigure("Snowflake values: 1 typed value on this sheet not included"), "1 typed value not included");
+	const parts = ["All 9 rows", "Snowflake values: 1 typed value on this sheet not included", "Count 9", "Sum 40"];
+	assert.deepEqual(figuresThatFit(parts, [60, 250, 60, 60], 200, 0, 1), [0, 2, 3]);
+});

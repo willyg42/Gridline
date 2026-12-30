@@ -515,3 +515,19 @@ test("Other is said to dwarf the rows kept, and a chart without it says so", () 
 	assert.equal(chart({ leaveOutOther: true }), undefined, "a chart set before is as it was");
 	assert.equal(chart({ otherNoted: true }), undefined, "nor one that shows it");
 });
+
+test("a hidden figure is not drawn as zero: its category and the table say it is hidden", async () => {
+	const measures = [{ function: "sum", column: "sales" }];
+	const key = aggregateKey(measures[0]);
+	const matrix = buildPivotMatrix({
+		leaf: { rows: [{ region: "Central", [key]: "<5" }, { region: "West", [key]: 12 }] },
+		rowTotals: { rows: [{ region: "Central", [key]: "<5" }, { region: "West", [key]: 12 }] },
+		columnTotals: { rows: [] },
+		grandTotal: { rows: [{ [key]: "hidden" }] },
+	}, { rows: ["region"], columns: [], measures });
+	const data = buildChartData(matrix, {});
+	assert.deepEqual([data.series[0].values, data.series[0].hidden, data.hasHidden], [[null, 12], ["<5", ""], true]);
+	assert.deepEqual(data.categories.map((category) => category.label), ["Central (hidden)", "West"]);
+	const { chartTable } = await import("./app/chart-table.js");
+	assert.deepEqual(chartTable(data).rows.map((row) => row[1]), ["<5", "12.00"]);
+});

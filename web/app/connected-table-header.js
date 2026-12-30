@@ -52,6 +52,14 @@ export function readLabel({ at, before }, queryId = "", every = 0) {
 	return { text, title: [text, ...reused, queryId ? `Snowflake query ${queryId}` : read.toLocaleString()].join("\n") };
 }
 
+// headingText heads a sheet whose pivot was cleared without its "pivot": it
+// shows the table's rows again. Undo brings the pivot and the word back.
+export function headingText(table, pivot) {
+	const name = String(table.name || "");
+	const cleared = table.pivotSheet === false && !pivot?.rows?.length && !pivot?.columns?.length && !pivot?.measures?.length;
+	return cleared ? name.replace(/(?<=\S)\s+pivot$/i, "") : name;
+}
+
 export function renderConnectedTableHeader() {
 	const table = activeConnectedTable();
 	renderStatusStrip(table);
@@ -65,7 +73,7 @@ export function renderConnectedTableHeader() {
 	elements.connectedTableName.readOnly = !chosen;
 	elements.connectedTableName.placeholder = "No table chosen";
 	// A blank sheet is headed by its worksheet's name, as the tab reads.
-	const heading = isBlankSheetSource(table.source) ? state.worksheetName || table.name : table.name;
+	const heading = isBlankSheetSource(table.source) ? state.worksheetName || table.name : headingText(table, state.pivot);
 	if (document.activeElement !== elements.connectedTableName) elements.connectedTableName.value = chosen ? heading : "";
 	// The page's heading holds only the name box, so it is named after the
 	// table too: a screen reader's list of headings says what is open.

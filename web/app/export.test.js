@@ -166,3 +166,8 @@ test("a CSV file is headed as the grid is, and columns shown alike by their own 
 	assert.deepEqual(shownHeaders([{ key: "target_sales", label: "Target sales" }, { key: "calc:1", label: "Share", calculated: true }]), ["Target sales", "Share"]);
 	assert.deepEqual(shownHeaders([{ key: "REGION", label: "Region" }, { key: "Region ", label: "region" }]), ["REGION", "Region "]);
 });
+
+test("an export says which totals its file lacks", () => {
+	const body = { fileName: "a.csv", rowLimit: 1000, record: [{ item: "Totals not in the file", value: "Subtotals are not in this file" }] };
+	assert.match(exportStartedText(body, true, String), /downloads as a\.csv Subtotals are not in this file\./);
+});

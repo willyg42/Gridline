@@ -30,7 +30,7 @@ export function everyRowResolvers(resolvers, own, read = () => {}) {
 		conditional: (question) => {
 			const sheet = tableId(question.sheet || own);
 			if (!sheet) return resolvers.conditional(question);
-			return asked(sheet, [...question.conditions.map((condition) => condition.column), question.sum], () => otherSheetConditional({ ...question, sheet, everyRow: true }));
+			return asked(sheet, [...question.conditions.map((condition) => condition.column), question.sum, ...(question.want?.times || [])], () => otherSheetConditional({ ...question, sheet, everyRow: true }));
 		},
 		lookup: (question) => {
 			const sheet = tableId(question.sheet || own);

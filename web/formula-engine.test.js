@@ -726,3 +726,24 @@ test("ROW, SUBTOTAL and SUMPRODUCT with conditions over ranges", () => {
 	assert.equal(value("=SUBTOTAL(6, B1:B3)"), "#VALUE!");
 	assert.match(reasons.at(-1), /SUBTOTAL a function number/);
 });
+
+test("columns multiplied together over whole columns are one total asked where the data lives", () => {
+	const asked = [];
+	const reasons = [];
+	const whole = { columns: () => ({ totals: {} }), range: () => [1, 2], conditional: (question) => (asked.push(question), { sum: 70, rows: 9, numbers: 9 }), sheetColumns: (sheet, start, end) => ({ wholeColumns: { start, end }, sheet }), refused: (why) => reasons.push(why.summary) };
+	const value = (formula) => evaluateFormulaExpression(formula, whole);
+	assert.deepEqual(["=SUMPRODUCT(E:E,F:F)", "=SUMPRODUCT(E:E*F:F)", "=SUM(E:E*F:F)", "=SUM('Worksheet 1'!E:E*'Worksheet 1'!F:F)"].map(value), [70, 70, 70, 70]);
+	assert.deepEqual(asked[0], { conditions: [], sum: "E", want: { times: ["F"] } });
+	assert.equal(asked[3].sheet, "Worksheet 1");
+	assert.equal(value('=SUMPRODUCT((C:C="West")*E:E*F:F)'), 70);
+	assert.deepEqual(asked.at(-1), { conditions: [{ column: "C", criterion: "=West" }], sum: "E", want: { times: ["F"] } });
+	// What is not worked out goes into the cell with a reason, not refused as a bad formula.
+	for (const formula of ["=SUM(E:E-F:F)", "=SUM(E:E*2)", "=SUM(E:E*F:F+1)", "=SUM(E2:E9*F2:F9)", "=E:E*2"]) assert.equal(value(formula), "#VALUE!", formula);
+	assert.match(reasons[0], /calculation over whole columns or ranges/);
+});
+
+test("columns multiplied together over loaded cells count text and blanks as nothing", () => {
+	const columns = { E: [2, "x", 4], F: [10, 5, null] };
+	const cells = { conditional: ({ sum, want }) => ({ cells: [], sums: columns[sum], factors: want.times.map((letters) => columns[letters]) }) };
+	assert.equal(evaluateFormulaExpression("=SUMPRODUCT(E:E,F:F)", cells), 20);
+});
