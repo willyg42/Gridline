@@ -4,7 +4,7 @@
 // the SVG and the cards that use them live in chart-render.js and charts.js.
 // (The shaping of pivot data into series is in web/chart-model.js.)
 
-import { isPeriodField } from "./field-keys.js";
+import { isPeriodField, splitDimension } from "./field-keys.js";
 import { decimalsOf, formatWithCode, inDollars, presetCodes, withDecimals } from "./number-format-code.js";
 import { formatNumericValue, noNegativeZero } from "./format.js";
 import { seriesColor } from "./chart-palettes.js";
@@ -42,6 +42,19 @@ export const builtPivotOf = (worksheets, id, pivotOf) => (worksheets || []).find
 	const { follows, built } = pivotOf(sheet) || {};
 	return sheet.id !== id && follows === id && built;
 }) || null;
+
+// isPivotOf says that a pivot sheet's view is what a chart of these columns
+// would make over the rows the sheet shows (`shown`, its search and filters):
+// only those columns, with no filter, ranking or way of showing of its own.
+// Chart then goes to it; any other pivot is of something else.
+export function isPivotOf(view, keys, shown) {
+	const { pivot = {} } = view || {};
+	const used = new Set([...(pivot.rows || []), ...(pivot.columns || [])].map((field) => splitDimension(field).column));
+	for (const measure of pivot.measures || []) if (measure.column) used.add(measure.column);
+	const plain = (pivot.measures || []).every((measure) => !measure.from && !measure.when && (!measure.showAs || measure.showAs === "normal"));
+	const rows = ({ search, filters }) => JSON.stringify([search || "", (filters || []).map(({ column, operator, value, values, valueTo }) => [column, operator, value ?? "", values || [], valueTo || ""])]);
+	return plain && used.size === new Set(keys).size && keys.every((key) => used.has(key)) && !pivot.filters?.length && !pivot.wholePeriods && !(pivot.rowRule?.limit || pivot.rowRule?.operator) && rows(view) === rows(shown);
+}
 
 export const needsPivotMessage = "A chart summarises a pivot. Choose rows and values here, and the chart is added once the pivot has figures.";
 

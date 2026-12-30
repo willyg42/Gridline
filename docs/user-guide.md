@@ -1532,8 +1532,10 @@ When only some rows are loaded, a chart of them would pass for one of the whole
 table, so **Chart** makes a pivot beside the sheet from the columns selected:
 text and dates in Rows (dates by month on a long table), numbers added up in
 Values, or a count of rows when there are none. The message says why and what
-went where. The chart is added once the pivot is built; on a very large table
-that waits for **Update**. More than 1,000 rows, areas over
+went where. The pivot is built at once, over the rows the sheet shows, and the
+chart is added; before a very large read Gridline asks, and if you say no it
+waits for **Update**. A pivot already made from the sheet is left as it is, and
+the message offers to go there. More than 1,000 rows, areas over
 different rows, and cells with no numbers are charted this way too.
 
 With one cell selected, or a whole row of a table not all loaded, there is
@@ -1542,7 +1544,8 @@ the chart is added by itself once the pivot has figures; the panel says so until
 then, with **No chart** to give it up. Closing the panel with nothing chosen,
 cancelling the pivot or going to another sheet gives it up too. If a pivot made
 from that worksheet already has a chart, **Chart** goes to it instead of adding
-another.
+another; with columns selected, only when that pivot is of the same columns and
+rows.
 
 On a **blank sheet**, **Chart** draws the cells selected, or the filled block
 around the selected cell. A first row of text names the series, leading columns

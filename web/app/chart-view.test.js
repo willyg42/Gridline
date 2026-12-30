@@ -1,7 +1,7 @@
 import test from "node:test";
 import { contrastHint, contrastOf, seriesColor } from "./chart-palettes.js";
 import assert from "node:assert/strict";
-import { axisFields, builtPivotOf,
+import { axisFields, builtPivotOf, isPivotOf,
 	chartSummary,
 	axisTickTexts, axisTicks, denseMarkers, barMarks, boundedAxis, cartesianScale, chartLabelText, categoryLabels, sharedLeadingWords, chartBodyState, chartDrillPath, chartPeriods, chartTitleText, closeBarsNote, chartValueText, donutCentreTitle, clampedMeasureIndex, categoryLimitFor, maximumChartCategories,
 	defaultChartSize, dialogOptions, waterfallCategoryLabels, waterfallData, waterfallLabelText, waterfallMarks, waterfallTitle, dockCardSize, dockToggleLabel, legendItems, legendLayout, legendVisible, linePoints, markTitle, niceAxis, pieSlices, pointTitle, resizedDockHeight, keyedDockHeight, dockHeightBounds, resizedWidth,
@@ -961,6 +961,18 @@ test("a chart asked for on a table's sheet finds the pivot already made from it"
 	const sheets = [{ id: "w1" }, { id: "p1", follows: "w1", built: true }, { id: "p2", follows: "w1", built: true }, { id: "p3", follows: "w1", built: false }, { id: "p4", follows: "w9", built: true }];
 	assert.equal(builtPivotOf(sheets, "w1", (sheet) => sheet).id, "p2", "the latest one that is built");
 	assert.equal(builtPivotOf(sheets, "w2", (sheet) => sheet), null);
+});
+
+// firstrun (round 36): Chart of Region and Net sales in September went to an August and September pivot.
+test("a chart of selected columns goes to a pivot already made only when it is of the same thing", () => {
+	const filters = [{ column: "day", operator: "between", value: "2026-09-01", valueTo: "2026-09-30", group: "" }];
+	const pivot = { rows: ["region"], columns: [], measures: [{ function: "sum", column: "sales" }] };
+	const shown = { search: "", filters };
+	const is = (change, rows = shown) => isPivotOf({ search: "", filters: [{ column: "day", operator: "between", value: "2026-09-01", valueTo: "2026-09-30" }], pivot: { ...pivot, ...change } }, ["region", "sales"], rows);
+	assert.equal(is({}), true);
+	assert.equal(is({ measures: [{ function: "sum", column: "sales" }, { function: "count", column: "" }] }), true);
+	for (const change of [{ columns: ["day@month"] }, { rows: ["store"] }, { filters: [{ column: "region", operator: "equals", value: "West" }] }, { wholePeriods: true }, { rowRule: { limit: 5 } }, { measures: [{ function: "sum", column: "sales", showAs: "percentOfGrand" }] }]) assert.equal(is(change), false, JSON.stringify(change));
+	assert.equal(is({}, { search: "", filters: [] }), false, "the sheet shows other rows");
 });
 
 test("a Top 10 across asks for the height its names and labels need", () => {
