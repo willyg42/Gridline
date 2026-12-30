@@ -6,7 +6,8 @@ import { connectedTableForWorksheet } from "./globals.js";
 import { calculatedColumnSpecs } from "./calculated-specs.js";
 import { isBlankSheetSource, placeOf } from "./blank-sheet-model.js";
 import { findWorksheet, isPivotWorksheet } from "./sheet-references.js";
-import { shownKeys } from "./sheet-cells.js";
+import { sheetColumnKeys, shownKeys } from "./sheet-cells.js";
+import { relabelSheetColumns } from "./formula-columns.js";
 import { sharedRestrictions } from "./restricted-columns.js";
 import { shownFormatAt } from "./grid-render.js";
 import { uniqueRowsColumn } from "./unique-rows-model.js";
@@ -22,7 +23,7 @@ function typedOver(table) {
 
 // hidesSmallGroups says whether a pivot of this table, on any worksheet, hides
 // small groups.
-const hidesSmallGroups = (worksheets, source) => worksheets.some((worksheet) => {
+export const hidesSmallGroups = (worksheets, source) => worksheets.some((worksheet) => {
 	const table = connectedTableForWorksheet(worksheet);
 	return table?.source === source && Boolean(table.view?.pivot?.hideBelow);
 });
@@ -48,6 +49,21 @@ function tableOf(name, cell) {
 	};
 }
 
+// tablesHidingSmallGroups are the sources a pivot of the workbook hides small
+// groups of.
+export function tablesHidingSmallGroups() {
+	const sources = (state.worksheets || []).map((worksheet) => connectedTableForWorksheet(worksheet)).filter((table) => table?.source && !table.connection).map((table) => table.source);
+	return [...new Set(sources)].filter((source) => hidesSmallGroups(state.worksheets, source));
+}
+
+// tableNow is a report's table as the workbook has it now, or null.
+export function tableNow({ sheet, source }) {
+	const worksheet = findWorksheet(state.worksheets, sheet);
+	const table = worksheet ? connectedTableForWorksheet(worksheet) : null;
+	if (table?.source !== source) return null;
+	return { hidesSmallGroups: hidesSmallGroups(state.worksheets, source), calculatedColumns: calculatedColumnSpecs(table.calculatedColumns, state.worksheets) };
+}
+
 // reportDefinition is the export the sheet showing is scheduled as. It throws,
 // naming the cell, for what only the browser could work out.
 export function reportDefinition(format = "xlsx") {
@@ -56,12 +72,16 @@ export function reportDefinition(format = "xlsx") {
 	const keys = new Set([...Object.keys(state.values || {}), ...Object.keys(state.formulas || {})]);
 	const placed = [...keys].map((key) => ({ key, place: placeOf(key) })).filter(({ place }) => place).sort((a, b) => a.place.row - b.place.row || a.place.column - b.place.column);
 	for (const { key, place } of placed) {
-		const formula = state.formulas?.[key];
+		// Its letters as the screen reads them now: a column hidden or restricted
+		// since it was typed moves the ones after it.
+		const stored = state.formulas?.[key];
+		const formula = stored ? relabelSheetColumns(stored, sheetColumnKeys) : null;
 		const value = state.values?.[key];
 		if (!formula && (value === undefined || value === null || value === "")) continue;
 		const cell = `${columnLetters(place.column)}${place.row}`;
 		const entry = { cell };
 		if (formula) {
+			if (formula.missing || formula.sheetMissing) throw new Error(`Cell ${cell} points at a column that is not shown there now (#REF!). Show it again, once any restriction on it is lifted, or change the formula.`);
 			entry.formula = formula.expression;
 			for (const name of sheetNamesIn(formula.expression)) {
 				const table = tableOf(name, cell);

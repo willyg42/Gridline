@@ -143,6 +143,9 @@ func (app application) emailScheduledFile(schedule exportSchedule, run scheduleR
 		fmt.Fprintf(&text, "Figures worked out from %s, on %s.\n", sourcesText(schedule.Request), schedule.Connection)
 		block, table := reportBlock(run.Report)
 		details = "\n" + block + "\n"
+		if len(run.Report.hidden) > 0 {
+			details += fmt.Sprintf("\nA pivot of %s hides small groups, so the figures by a condition on it read hidden.\n", strings.Join(run.Report.hidden, ", "))
+		}
 		message.Tables = append(message.Tables, table)
 	} else {
 		text.WriteString(runSummary(run, sourcesText(schedule.Request), schedule.Connection))

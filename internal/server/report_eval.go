@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"math/big"
 	"strconv"
 	"strings"
 	"time"
@@ -21,11 +20,33 @@ import (
 // reportError is a formula's error value, such as #DIV/0!.
 type reportError string
 
-// reportRestricted is a figure that would use a restricted column. It is not an
-// error a formula may catch: everything worked out from it is restricted too.
-type reportRestricted struct{}
+// reportRestricted is a figure that may not be sent: one that would use a
+// restricted column, or (hidden) a condition on a table whose small groups are
+// hidden. It is not an error a formula may catch: everything worked out from it
+// is withheld too.
+type reportRestricted struct{ hidden bool }
 
-const restrictedMark = "restricted"
+const restrictedMark, hiddenMark = "restricted", "hidden"
+
+func (withheld reportRestricted) mark() string {
+	if withheld.hidden {
+		return hiddenMark
+	}
+	return restrictedMark
+}
+
+// The most one run does: the text one value holds (a spreadsheet cell's), the
+// cells its formulas visit, and the text they join.
+const (
+	maximumReportValue  = 32767
+	maximumReportVisits = 2_000_000
+	maximumReportJoined = 4 << 20
+)
+
+// reportLimit is a sheet too large to work out; its words are the run's.
+type reportLimit string
+
+func (limit reportLimit) Error() string { return string(limit) }
 
 // reportBlank is an empty cell.
 type reportBlank struct{}
@@ -42,6 +63,10 @@ type reportRun struct {
 	queryIDs []string
 	// left names the restricted columns that left a figure out.
 	left []string
+	// hidden are the worksheets whose small groups left a figure out.
+	hidden []string
+	// visits and joined count what the formulas have read and written.
+	visits, joined int
 	// failed is a warehouse problem: the run fails, and sends no figures.
 	failed      error
 	failedPlace reportPlace
@@ -68,6 +93,10 @@ func (run *reportRun) cell(place reportPlace) any {
 	case !filled:
 		return reportBlank{}
 	case cell.Text != nil:
+		// The sheet reads text beginning # as an error, as it does its own.
+		if strings.HasPrefix(*cell.Text, "#") {
+			return reportError(*cell.Text)
+		}
 		return *cell.Text
 	case cell.Number != nil:
 		return *cell.Number
@@ -86,6 +115,38 @@ func (run *reportRun) cell(place reportPlace) any {
 	}
 	run.values[place] = value
 	return value
+}
+
+// visit counts cells read, and stops a run that was cancelled or reads too much.
+func (run *reportRun) visit(cells int) bool {
+	before := run.visits
+	run.visits += cells
+	if run.failed == nil && run.visits > maximumReportVisits {
+		run.failed = reportLimit("the formulas read more cells than a scheduled sheet may")
+	}
+	if run.failed == nil && before/1024 != run.visits/1024 {
+		run.failed = run.ctx.Err()
+	}
+	return run.failed == nil
+}
+
+// join appends one value's text to another, within the bounds of a run.
+func (run *reportRun) join(out *strings.Builder, text string) bool {
+	run.joined += len(text)
+	switch {
+	case run.failed != nil:
+	case out.Len()+len(text) > maximumReportValue:
+		run.failed = reportLimit(fmt.Sprintf("a formula joins more than %d characters of text", maximumReportValue))
+	case run.joined > maximumReportJoined:
+		run.failed = reportLimit("the formulas join more text than a scheduled sheet may")
+	default:
+		run.failed = run.ctx.Err()
+	}
+	if run.failed != nil {
+		return false
+	}
+	out.WriteString(text)
+	return true
 }
 
 // spoiled is the value that takes over an operation: restricted before any
@@ -288,7 +349,7 @@ func truthy(value any) bool {
 }
 
 func (run *reportRun) eval(node *reportExpr) any {
-	if run.failed != nil {
+	if !run.visit(1) {
 		return reportError("#REF!")
 	}
 	switch node.Kind {
@@ -318,7 +379,11 @@ func (run *reportRun) eval(node *reportExpr) any {
 			if bad := spoiled(left, right); bad != nil {
 				return bad
 			}
-			return textOf(left) + textOf(right)
+			var out strings.Builder
+			if !run.join(&out, textOf(left)) || !run.join(&out, textOf(right)) {
+				return reportError("#VALUE!")
+			}
+			return out.String()
 		case "+", "-", "*", "/", "^":
 			return arithmetic(node.Op, left, right)
 		}
@@ -337,13 +402,18 @@ func (run *reportRun) scalar(node *reportExpr) any {
 	name := node.Op
 	if name == "CONCAT" {
 		var out strings.Builder
+		var bad any
 		for _, child := range node.Children {
 			for _, value := range run.listOf(child) {
-				if bad := spoiled(value); bad != nil {
-					return bad
+				// Every value is read, so that a withheld one is never passed over.
+				bad = spoiled(bad, value)
+				if bad == nil && !run.join(&out, textOf(value)) {
+					return reportError("#VALUE!")
 				}
-				out.WriteString(textOf(value))
 			}
+		}
+		if bad != nil {
+			return bad
 		}
 		return out.String()
 	}
@@ -400,40 +470,52 @@ func (run *reportRun) scalar(node *reportExpr) any {
 	return roundReport(name, number, int(math.Max(-30, math.Min(30, math.Trunc(digits)))))
 }
 
-// roundReport rounds a number as ROUND, ROUNDUP and ROUNDDOWN do, away from
-// zero, on the decimal digits it is written with.
-func roundReport(name string, value float64, digits int) any {
-	exact, ok := new(big.Rat).SetString(strconv.FormatFloat(value, 'g', 15, 64))
-	if !ok {
+// roundReport rounds a number as the sheet's ROUND, ROUNDUP and ROUNDDOWN do
+// (web/formula-engine.js), in the same binary arithmetic, so that a figure sent
+// is the figure shown: ROUND(8.575,2) is 8.57 in both.
+func roundReport(name string, number float64, digits int) any {
+	power := func(exponent int) float64 {
+		value, _ := strconv.ParseFloat("1e"+strconv.Itoa(exponent), 64)
+		return value
+	}
+	sign := 1.0
+	if number < 0 {
+		sign = -1
+	}
+	magnitude := math.Abs(number)
+	var result float64
+	if name == "ROUND" {
+		factor := power(digits)
+		result = sign * math.Round(float64(magnitude+0x1p-52)*factor) / factor
+	} else {
+		scaled := magnitude * power(digits)
+		if digits < 0 {
+			scaled = magnitude / power(-digits)
+		}
+		// Past 2^53 a double holds no digits at that place.
+		if scaled >= 1<<53-1 {
+			return number
+		}
+		if nearest := math.Round(scaled); nearest != 0 && math.Abs(scaled-nearest) <= 4*0x1p-52*scaled {
+			scaled = nearest
+		}
+		whole := math.Floor(scaled)
+		if name == "ROUNDUP" {
+			whole = math.Ceil(scaled)
+		}
+		if digits >= 0 {
+			result = sign * (whole / power(digits))
+		} else {
+			result = sign * (whole * power(-digits))
+		}
+		if number == 0 {
+			result = 0
+		}
+	}
+	if math.IsNaN(result) || math.IsInf(result, 0) {
 		return reportError("#NUM!")
 	}
-	size := digits
-	if size < 0 {
-		size = -size
-	}
-	scale := new(big.Rat).SetInt(new(big.Int).Exp(big.NewInt(10), big.NewInt(int64(size)), nil))
-	if digits >= 0 {
-		exact.Mul(exact, scale)
-	} else {
-		exact.Quo(exact, scale)
-	}
-	negative := exact.Sign() < 0
-	exact.Abs(exact)
-	whole, remainder := new(big.Int).QuoRem(exact.Num(), exact.Denom(), new(big.Int))
-	if (name == "ROUNDUP" && remainder.Sign() != 0) || (name == "ROUND" && new(big.Int).Mul(remainder, big.NewInt(2)).Cmp(exact.Denom()) >= 0) {
-		whole.Add(whole, big.NewInt(1))
-	}
-	result := new(big.Rat).SetInt(whole)
-	if digits >= 0 {
-		result.Quo(result, scale)
-	} else {
-		result.Mul(result, scale)
-	}
-	if negative {
-		result.Neg(result)
-	}
-	rounded, _ := result.Float64()
-	return rounded
+	return result
 }
 
 // listOf is the values of a node that may be a range of the sheet's own cells.
@@ -447,6 +529,9 @@ func (run *reportRun) listOf(node *reportExpr) []any {
 		from, to = 1, run.plan.rows
 	}
 	var out []any
+	if !run.visit(max(0, to-from+1) * max(0, ref.ToColumn-ref.FromColumn+1)) {
+		return []any{reportError("#REF!")}
+	}
 	for row := from; row <= to; row++ {
 		for column := ref.FromColumn; column <= ref.ToColumn; column++ {
 			value := run.cell(reportPlace{row: row, column: column})
@@ -521,12 +606,15 @@ func (run *reportRun) aggregate(node *reportExpr) any {
 			high = &value
 		}
 	}
+	// The first error, or a withheld value, is the answer, once all are read.
+	var spoil any
 	for _, child := range node.Children {
 		if child.Kind == "ref" && child.Ref.hasSheet {
 			table, key := run.columnOf(child.Ref)
 			totals, bad := run.totals(table, model.TotalsRequest{Columns: []string{key}}, key)
 			if bad != nil {
-				return bad
+				spoil = spoiled(spoil, bad)
+				continue
 			}
 			filled += totals.Count
 			counted += totals.Numbers
@@ -539,16 +627,11 @@ func (run *reportRun) aggregate(node *reportExpr) any {
 			}
 			continue
 		}
-		inRange := child.Kind == "ref" && child.Ref.isRange
 		for _, value := range run.listOf(child) {
-			switch typed := value.(type) {
-			case reportRestricted:
-				return typed
-			case reportError:
-				// A range leaves an error out; a value given outright keeps it.
-				if !inRange {
-					return typed
-				}
+			// An error in a range is the answer, COUNT's and COUNTA's too, as on screen.
+			if bad := spoiled(value); bad != nil {
+				spoil = spoiled(spoil, bad)
+				continue
 			}
 			if value != "" {
 				filled++
@@ -570,6 +653,9 @@ func (run *reportRun) aggregate(node *reportExpr) any {
 				numbers = append(numbers, number)
 			}
 		}
+	}
+	if spoil != nil {
+		return spoil
 	}
 	for _, number := range numbers {
 		sum += number
@@ -613,11 +699,28 @@ func (run *reportRun) conditional(node *reportExpr) any {
 	for _, condition := range parts.conditions {
 		_, key := run.columnOf(condition[0].Ref)
 		columns = append(columns, key)
-		criterion := run.eval(condition[1])
-		if bad := spoiled(criterion); bad != nil {
-			return bad
+	}
+	// What may not be read answers before any criterion is worked out, so an
+	// error in one cannot stand in its place.
+	restrictions := table.restrictions()
+	for _, key := range columns {
+		if reached := restrictions.reached(key); len(reached) > 0 {
+			run.left = appendNew(run.left, reached)
+			return reportRestricted{}
 		}
-		request.When = append(request.When, model.TotalsCondition{Column: key, Criterion: textOf(criterion)})
+	}
+	if table.HidesSmallGroups {
+		run.hidden = appendNew(run.hidden, []string{table.Sheet})
+		return reportRestricted{hidden: true}
+	}
+	var bad any
+	for at, condition := range parts.conditions {
+		criterion := run.eval(condition[1])
+		bad = spoiled(bad, criterion)
+		request.When = append(request.When, model.TotalsCondition{Column: columns[at+1], Criterion: textOf(criterion)})
+	}
+	if bad != nil {
+		return bad
 	}
 	totals, bad := run.totals(table, request, columns...)
 	if bad != nil {

@@ -2423,7 +2423,10 @@ desktop app, after **File › Save**, it autosaves to that file.
     (`IFERROR` does not hide that); the email and file name the column. A sheet
     cannot apply a pivot's **Hide groups under**, so conditional counts, sums
     and averages of a table whose pivot hides small groups are refused: schedule
-    the pivot.
+    the pivot. Where hiding is turned on after scheduling, those figures read
+    *hidden* in later runs, and the schedule says so. It also says when a
+    calculated column the sheet reads has changed; runs use it as it was until
+    **Use this sheet**.
   - The sheet is sent as it was when scheduled. **Use this sheet** on the
     schedule puts your changes in. It takes no other sheets, and it holds up to
     500 rows, columns A to AZ, 1,000 filled cells and 5 table worksheets.

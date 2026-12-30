@@ -17,8 +17,9 @@ import { plainColumnName } from "./pivot-restricted.js";
 import { keepView, shownViewName } from "./saved-views.js";
 import { exportedChart, exportedCharts } from "./charts.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
-import { isReportSheet, reportDefinition } from "./report-schedule.js";
-import { reportFacts } from "./report-schedule-model.js";
+import { isReportSheet, reportDefinition, tableNow, tablesHidingSmallGroups } from "./report-schedule.js";
+import { persistHooks } from "./workbook-persistence.js";
+import { reportFacts, reportRuleNotes } from "./report-schedule-model.js";
 import { pivotActive, pivotMeasureLabel, pivotRequest } from "./pivot-panel.js";
 import { exportValueColumns, keptInFile, rankedInBrowser } from "./pivot-draft.js";
 import { comparedSource, otherTableName } from "./pivot-blend.js";
@@ -351,7 +352,7 @@ function scheduleItem(schedule) {
 		taken.textContent = text;
 		info.append(taken);
 	}
-	info.append(...leftOutNotes(schedule), ...changedNotes(schedule));
+	info.append(...leftOutNotes(schedule), ...reportNotes(schedule), ...changedNotes(schedule));
 	// Said, not only on the unavailable Add button's tooltip.
 	if (schedule.request?.format === "xlsx" && state.page && holdsShowing(schedule, showing)) {
 		const held = document.createElement("span");
@@ -1198,6 +1199,7 @@ async function open({ atForm = false } = {}) {
 	try {
 		if (!hosting().hosted) await loadSignInStart();
 		await noteRestrictions();
+		await noteSmallGroups();
 		await refresh();
 		// Unless it was already changed, the name is one no schedule has.
 		if (elements.scheduleName.value === suggested) {
@@ -1256,6 +1258,30 @@ export async function earlierFiles(source, keys, labels) {
 export async function tellRestrictions(source, { restrict = [], lift = [] }) {
 	if (elements.scheduledExportsButton?.hidden) return;
 	await request(`${path}/restrictions`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source, restrict, lift }) });
+}
+
+// Small-group hiding the schedules have been told of, so each is told once.
+const toldHiding = new Set();
+
+// noteSmallGroups tells the schedules of each table a pivot hides small groups
+// of, so a report sheet scheduled before sends none of what that forbids.
+export async function noteSmallGroups() {
+	if (elements.scheduledExportsButton?.hidden) return;
+	for (const source of tablesHidingSmallGroups()) {
+		if (toldHiding.has(source)) continue;
+		toldHiding.add(source);
+		await request(`${path}/restrictions`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source, hideSmallGroups: true }) }).catch(() => toldHiding.delete(source));
+	}
+}
+
+// reportNotes are those of a report's schedule on the tables it reads.
+function reportNotes(schedule) {
+	return reportRuleNotes(schedule.request?.report, tableNow).map((text) => {
+		const note = document.createElement("span");
+		note.className = "detail schedule-changed";
+		note.textContent = text;
+		return note;
+	});
 }
 
 // noteRestrictions tells them of every restriction in the workbook: one made
@@ -1458,6 +1484,8 @@ export async function registerScheduledExportEvents() {
 		showEmailOffer();
 		registerScheduleNotice(open, body.schedules);
 		noteRestrictions();
+		persistHooks.push(() => noteSmallGroups());
+		noteSmallGroups();
 	} catch {
 		elements.scheduledExportsButton.hidden = true;
 	}

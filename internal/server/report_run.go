@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -25,6 +26,8 @@ const maximumFormulaLines = 100
 type reportResult struct {
 	name  string
 	cells [][]reportShown
+	// hidden are the worksheets whose small groups left a figure out.
+	hidden []string
 }
 
 // reportShown is one cell as written: its value, its text as the sheet shows
@@ -53,7 +56,7 @@ func showReport(run *reportRun) *reportResult {
 		shown := reportShown{code: cell.Code, bold: cell.Bold, value: run.cell(place)}
 		switch value := shown.value.(type) {
 		case reportRestricted:
-			shown.value, shown.text = restrictedMark, restrictedMark
+			shown.value, shown.text = value.mark(), value.mark()
 		case reportError:
 			shown.value, shown.text = string(value), string(value)
 		case float64:
@@ -115,6 +118,10 @@ func (app application) writeScheduledReport(schedule exportSchedule, started tim
 	worked, err := workOut(ctx, totalled, plan)
 	if err != nil {
 		app.logger.Error("scheduled report could not be worked out", "schedule", schedule.ID, "error", err)
+		var limit reportLimit
+		if errors.As(worked.failed, &limit) {
+			return scheduleRun{Outcome: fmt.Sprintf("Failed: cell %s: %s", worked.failedPlace.name(), limit)}
+		}
 		if problem := warehouseProblem(worked.failed); problem != "" {
 			return scheduleRun{Outcome: fmt.Sprintf("Failed: cell %s: %s", worked.failedPlace.name(), problem)}
 		}
@@ -162,6 +169,7 @@ func (app application) writeScheduledReport(schedule exportSchedule, started tim
 		recordFile = app.writeRunRecord(name, record)
 	}
 	run := scheduleRun{Outcome: "Written", File: name, RecordFile: recordFile, Rows: rows, QueryID: strings.Join(worked.queryIDs, ", "), Columns: sentColumns(ticket), Report: result}
+	result.hidden = worked.hidden
 	if len(left) > 0 {
 		run.Restricted = []sheetRestricted{{Left: left}}
 	}
@@ -229,6 +237,9 @@ func (app application) reportRecord(ctx context.Context, provider any, schedule 
 	}
 	if len(left) > 0 {
 		lines = append(lines, [2]string{"Restricted columns left out", strings.Join(left, ", ")})
+	}
+	if len(run.hidden) > 0 {
+		lines = append(lines, [2]string{"Hidden for small groups", "figures by a condition on " + strings.Join(run.hidden, ", ")})
 	}
 	lines = append(lines, [2]string{"Rows written", strconv.FormatInt(rows, 10)})
 	if len(run.queryIDs) > 0 {

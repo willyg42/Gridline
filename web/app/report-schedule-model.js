@@ -47,3 +47,21 @@ export function reportFacts({ format = "xlsx", sheets = [], restricted = false }
 		...(restricted ? ["A cell that would use a restricted column says restricted."] : []),
 	];
 }
+
+// reportRuleNotes say, of a report's schedule, what has changed on the tables it
+// reads since, whichever sheet is showing. `now(table)` is that table as the
+// workbook has it: { hidesSmallGroups, calculatedColumns }, or null.
+export function reportRuleNotes(report, now) {
+	const notes = [];
+	for (const table of report?.tables || []) {
+		const current = now(table);
+		if (table.hidesSmallGroups || current?.hidesSmallGroups) notes.push(`A pivot of ${table.sheet} hides small groups: counts, sums and averages by a condition on it read hidden.`);
+		if (!current) continue;
+		const definitions = (columns) => new Map((columns || []).map((column) => [column.key, JSON.stringify([column.expression, column.ranges || null])]));
+		const before = definitions(table.calculatedColumns);
+		const after = definitions(current.calculatedColumns);
+		const changed = (table.calculatedColumns || []).filter((column) => before.get(column.key) !== after.get(column.key) && (table.columns || []).includes(column.key));
+		if (changed.length) notes.push(`${changed.map((column) => column.name || column.key).join(", ")} on ${table.sheet} has changed since this was scheduled; runs still work it out as it was. Show the report sheet and choose Use this sheet.`);
+	}
+	return notes;
+}

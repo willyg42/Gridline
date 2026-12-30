@@ -264,6 +264,33 @@ func TestAScheduledReportAsExcelKeepsEveryCellWhereItIs(t *testing.T) {
 	}
 }
 
+// Hiding turned on after scheduling withholds what it forbids.
+func TestAReportsConditionsReadHiddenOnceSmallGroupsAreHidden(t *testing.T) {
+	folder, send, done := reportClient(t)
+	defer done()
+	body, status := send(http.MethodPost, "", `{"name":"Board","every":"day","at":"07:00","export":`+reportExport("csv")+`}`)
+	if status != http.StatusCreated {
+		t.Fatalf("%d %s", status, body)
+	}
+	var made exportSchedule
+	_ = json.Unmarshal([]byte(body), &made)
+	if body, status := send(http.MethodPut, "/restrictions", `{"source":"`+targetsSource+`","hideSmallGroups":true}`); status != http.StatusNoContent {
+		t.Fatalf("%d %s", status, body)
+	}
+	ran := ranReport(t, send, made.ID)
+	if ran.LastOutcome != "Written" || !ran.Request.Report.Tables[0].HidesSmallGroups {
+		t.Fatalf("ran: %+v", ran)
+	}
+	data, err := os.ReadFile(filepath.Join(folder, ran.LastFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(string(data), "\r\n")
+	if lines[3] != "West,hidden" || strings.HasSuffix(lines[2], "hidden") {
+		t.Errorf("only the conditions are hidden: %q", lines)
+	}
+}
+
 func TestAReportIsRefusedWhereOnlyAViewGoes(t *testing.T) {
 	_, send, done := reportClient(t)
 	defer done()

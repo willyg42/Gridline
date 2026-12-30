@@ -347,7 +347,8 @@ func (plan *sheetPlan) checkConditional(node *reportExpr, questions, reads *int)
 			return errors.New("takes its columns from two worksheets")
 		}
 		sheet = table.Sheet
-		if table.HidesSmallGroups {
+		// A schedule made before the hiding says hidden at its runs instead.
+		if plan.strict && table.HidesSmallGroups {
 			return fmt.Errorf("counts or averages %s by a condition, but a pivot of that table hides small groups, and a sheet cannot apply that hiding; schedule the pivot instead", table.Sheet)
 		}
 		return nil
@@ -447,6 +448,19 @@ func (report *sheetReport) withRestriction(source string, restrict, lift []strin
 				table.Restricted = without(table.Restricted, key)
 				changed = true
 			}
+		}
+	}
+	return &next, changed
+}
+
+// withSmallGroupsHidden notes that a table's small groups are hidden now.
+func (report *sheetReport) withSmallGroupsHidden(source string) (*sheetReport, bool) {
+	next := *report
+	next.Tables = slices.Clone(report.Tables)
+	changed := false
+	for index := range next.Tables {
+		if table := &next.Tables[index]; strings.EqualFold(table.Source, source) && !table.HidesSmallGroups {
+			table.HidesSmallGroups, changed = true, true
 		}
 	}
 	return &next, changed

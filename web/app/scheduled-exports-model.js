@@ -495,7 +495,9 @@ function reportDifferences(scheduled, current) {
 	if (!scheduled || !current) return null;
 	const cells = (report) => JSON.stringify((report.cells || []).map((cell) => [cell.cell, cell.text ?? null, cell.number ?? null, cell.formula || "", cell.code || "", Boolean(cell.bold)]));
 	const tables = (report) => JSON.stringify((report.tables || []).map((table) => [table.sheet, table.source, [...(table.columns || [])].filter((key) => !(table.restricted || []).includes(key))]).sort());
-	return [cells(scheduled) !== cells(current) && "its cells", tables(scheduled) !== tables(current) && "the columns its formulas read"].filter(Boolean);
+	const calculated = (report) => JSON.stringify((report.tables || []).map((table) => [table.sheet, (table.calculatedColumns || []).map((column) => [column.key, column.expression, column.ranges || null])]).sort());
+	const hiding = (report) => JSON.stringify((report.tables || []).map((table) => [table.sheet, Boolean(table.hidesSmallGroups)]).sort());
+	return [cells(scheduled) !== cells(current) && "its cells", tables(scheduled) !== tables(current) && "the columns its formulas read", calculated(scheduled) !== calculated(current) && "a calculated column", hiding(scheduled) !== hiding(current) && "which small groups it hides"].filter(Boolean);
 }
 
 // changedText says what a changed part means for the next run, naming what
