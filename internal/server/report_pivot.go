@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -67,6 +68,17 @@ type reportPivotKey struct {
 // pivotReader reads a pivot as the grid does: its cells and totals, and the
 // subtotals of its outer row fields.
 type pivotReader func(context.Context, model.PivotSpec, reportPivot) (model.PivotResult, []model.PivotLevelTotals, error)
+
+// copyReportPivot is a pivot that shares nothing with the one given.
+func copyReportPivot(pivot reportPivot) (reportPivot, error) {
+	data, err := json.Marshal(pivot)
+	if err != nil {
+		return reportPivot{}, err
+	}
+	var copied reportPivot
+	err = json.Unmarshal(data, &copied)
+	return copied, err
+}
 
 func checkReportPivot(pivot *reportPivot) error {
 	if strings.TrimSpace(pivot.Sheet) == "" || strings.TrimSpace(pivot.Spec.Source) == "" || len(pivot.Cells) > maximumReportPivotCells || len(pivot.Fields) > 12 || len(pivot.Values) > 64 {

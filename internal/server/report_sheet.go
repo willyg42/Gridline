@@ -186,7 +186,12 @@ func planReport(report *sheetReport, strict bool) (*sheetPlan, error) {
 	}
 	plan := &sheetPlan{strict: strict, report: report, cells: map[reportPlace]reportCell{}, formulas: map[reportPlace]*reportExpr{}, tables: map[string]reportTable{}, pivots: map[string]*reportPivot{}}
 	for index := range report.Pivots {
-		pivot := report.Pivots[index]
+		// Checking and running a pivot tidies its settings in place, and these
+		// are shared with the stored schedule: work on a copy.
+		pivot, err := copyReportPivot(report.Pivots[index])
+		if err != nil {
+			return nil, err
+		}
 		if err := checkReportPivot(&pivot); err != nil {
 			return nil, err
 		}
