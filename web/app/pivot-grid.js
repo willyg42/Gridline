@@ -611,10 +611,13 @@ export function renderPivotPending(status = state.pivotStatus) {
 	describeGrid({ rows: 0, columns: 1, readOnly: true });
 	// No cell is selected on a sheet with nothing to show, so nothing from the
 	// sheet shown before stays in the formula bar or the name box.
-	elements.formula.value = "";
-	elements.formula.classList?.remove?.("has-formula");
+	// A formula being typed that points at this sheet stays there.
+	if (!state.heldFormula) {
+		elements.formula.value = "";
+		elements.formula.classList?.remove?.("has-formula");
+		if (elements.reference) elements.reference.value = "";
+	}
 	renderFormulaError(null);
-	if (elements.reference) elements.reference.value = "";
 	const building = status !== "unbuilt" && (status === "building" || !status);
 	showBanner([bannerPart(status === "unbuilt" ? (picked ? "Pivot: not built yet" : "Pivot: no fields yet") : building ? "Pivot: building…" : ["outdated", "unheld"].includes(status) ? "Pivot: out of date" : "Pivot: not built"), bannerPart(pendingChangesNote())].flat());
 	elements.visibleRows.textContent = building ? "Building pivot…" : "";

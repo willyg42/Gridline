@@ -4,6 +4,7 @@
 // carry the same colour. The tint is a layer over the text field that
 // mirrors its text, because a text field cannot colour parts of its value.
 import { elements } from "./elements.js";
+import { findWorksheet } from "./sheet-references.js";
 import { state } from "./state.js";
 import { columnReferences, formulaReferences, referenceColourCount, referenceColourFor, referencedColumns } from "./reference-colours.js";
 
@@ -76,13 +77,18 @@ function paintGrid() {
 	for (const cell of document.querySelectorAll("#gridBody td[data-column][data-row]")) applyReferenceColour(cell, Number(cell.dataset.column), Number(cell.dataset.row));
 }
 
+// onThisSheet says a reference is to the worksheet on screen: one with no
+// name is to the formula's own.
+const onThisSheet = ({ sheet }) => state.activeWorksheetId === (sheet === undefined ? state.heldFormula?.sheetId ?? state.activeWorksheetId : findWorksheet(state.worksheets, sheet)?.id);
+
 // refreshFormulaHighlight works the references out again from the formula
 // being edited.
 export function refreshFormulaHighlight() {
 	const inColumn = editingColumn();
-	const next = state.pivotResult ? [] : editingCell() ? formulaReferences(elements.formula.value) : inColumn ? columnReferences(elements.calculatedColumnFormula.value, state.page?.columns || []) : [];
-	const changed = JSON.stringify(next) !== JSON.stringify(references);
-	references = next;
+	const next = state.pivotResult && !state.heldFormula ? [] : editingCell() ? formulaReferences(elements.formula.value) : inColumn ? columnReferences(elements.calculatedColumnFormula.value, state.page?.columns || []) : [];
+	const shown = next.filter(onThisSheet);
+	const changed = JSON.stringify(shown) !== JSON.stringify(references);
+	references = shown;
 	paintLayer(elements.formula, inColumn ? [] : next);
 	paintLayer(elements.calculatedColumnFormula, inColumn ? next : []);
 	if (changed) paintGrid();

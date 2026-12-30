@@ -17,6 +17,7 @@ import { sortArrow } from "./sort-model.js";
 import { columnPinnedOffsets, hiddenRuns, rowNumberWidth } from "./column-layout.js";
 import { errorHint } from "./error-hints.js";
 import { applyReferenceColour } from "./formula-highlight.js";
+import { markPointed } from "./point-outline.js";
 import { highlightCell, searchesColumn } from "./search-highlight.js";
 import { applyColumnLayoutToPage, applyPinnedCellStyle, openColumnsPanel, showColumns, showOutlineLevel, startColumnResize, toggleColumnGroup } from "./columns-panel.js";
 import { restrictedKeys, restrictedSourceText } from "./restricted-columns.js";
@@ -368,6 +369,7 @@ function buildHeader(window) {
 	const sorted = state.sort === column.key ? state.direction : "";
 	if (sorted) cell.setAttribute("aria-sort", sorted === "desc" ? "descending" : "ascending");
 	applyReferenceColour(cell, columnIndex);
+	markPointed(cell, columnIndex);
     if (column.sortable) cell.classList.add("sortable");
 	if (column.calculated) cell.classList.add("calculated-column");
 	// Number headings line up with the right-aligned values beneath them.
@@ -488,6 +490,7 @@ function buildRow(rowData, rowIndex, window, paint = null) {
     cell.dataset.row = rowIndex;
     cell.dataset.column = columnIndex;
 	applyReferenceColour(cell, columnIndex, rowIndex);
+	markPointed(cell, columnIndex, state.pageRowNumbers?.[rowIndex] ?? rowIndex + 1);
 	const traced = traceClasses(rowIndex, columnIndex);
 	if (traced.length) cell.classList.add(...traced);
 	cell.setAttribute("aria-colindex", String(columnIndex + 2));

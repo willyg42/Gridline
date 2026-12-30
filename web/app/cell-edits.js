@@ -129,6 +129,21 @@ export function commitFormulaInput({ keepOnError = false } = {}) {
 	return true;
 }
 
+// formulaProblem is why what is typed in the bar cannot be entered in the
+// active cell, or "" when it can be.
+export function formulaProblem() {
+	const text = elements.formula.value.trim();
+	if (!state.page?.rows.length) return "";
+	const { row, column } = activeFormulaTarget();
+	if (columnFormulaTyped(text, row, column)) return "";
+	try {
+		validateEntry(state.page.columns[column], overlayFromInput(text, state.page.columns[column], true));
+		return "";
+	} catch (error) {
+		return error.message;
+	}
+}
+
 // finishAway goes back to the active cell, puts the typed text in the bar
 // again and finishes the edit. Text that could not go in stays in the bar, or,
 // once another cell or sheet is chosen, is said not to have been entered.

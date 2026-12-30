@@ -35,6 +35,7 @@ import { gridScale } from "./zoom.js";
 import { exactOf } from "./light-cell.js";
 import { groupToToggle } from "./pivot-rows.js";
 import { setGroupCollapsed } from "./pivot-grid.js";
+import { markPointed, pointedArea } from "./point-outline.js";
 import { openPivotFieldFilter } from "./pivot-panel.js";
 
 // cellGrid lists the pivot's body cells row by row, without the row
@@ -488,7 +489,7 @@ export function renderPivotSelection({ moved: change = "" } = {}) {
 	// cell of the sheet shown before goes.
 	renderFormulaError(null);
 	// Nothing in a pivot is a typed formula, so its text is plain.
-	elements.formula.classList?.remove?.("has-formula");
+	if (!state.heldFormula) elements.formula.classList?.remove?.("has-formula");
 	const cells = currentGrid();
 	rememberDrawnPivot(cells);
 	const size = sizeOf(cells);
@@ -496,8 +497,7 @@ export function renderPivotSelection({ moved: change = "" } = {}) {
 	if (!selection || !size.rows || !size.columns) {
 		markSelection(cells);
 		pointAtActiveCell(null);
-		elements.formula.value = "";
-		if (elements.reference) elements.reference.value = "";
+		writeBar("", "");
 		// The hint is written as the pivot is drawn, which the announcer says.
 		setLiveText(elements.selectionSummary, idleSummary, { quiet: true });
 		renderPivotFormatting();
@@ -526,8 +526,7 @@ export function renderPivotSelection({ moved: change = "" } = {}) {
 	const active = cells[selection.focus.row]?.[selection.focus.column];
 	selectedValues = [...new Set(values.flatMap(({ measure }) => (measure === undefined ? [] : [Number(measure)])))];
 	markSelection(cells);
-	elements.formula.value = formulaBarText(active);
-	if (elements.reference) elements.reference.value = blockReference(selection.anchor, selection.focus, headingRowCount());
+	writeBar(formulaBarText(active), blockReference(selection.anchor, selection.focus, headingRowCount()));
 	// Opening another pivot sheet also shows its active cell.
 	const sameSheet = carried && selectionSheet === shownSheet;
 	const rebuilt = drawnResult !== state.pivotResult;
@@ -547,6 +546,39 @@ export function renderPivotSelection({ moved: change = "" } = {}) {
 export function pivotCellReference(position, headingRows = 1) {
 	if (!position) return "";
 	return `${indexToLetters(position.column)}${headingRows + position.row + 1}`;
+}
+
+// writeBar shows the active cell in the formula bar and the name box, unless
+// the bar holds another worksheet's formula, which points at this pivot.
+function writeBar(text, reference) {
+	if (state.heldFormula) return;
+	elements.formula.value = text;
+	if (elements.reference) elements.reference.value = reference;
+}
+
+// pivotPlaceOf is the place of a pressed pivot cell as a formula refers to
+// it (Pivot!B2), or null for a place that has no such address.
+export function pivotPlaceOf(target) {
+	const position = positionOf(target, currentGrid());
+	if (!position || position.row < 0) return null;
+	return position.wholeRow ? { kind: "row" } : { kind: "cell", row: headingRowCount() + position.row + 1, column: position.column };
+}
+
+// markPivotPointed outlines the drawn cells a formula points at.
+export function markPivotPointed() {
+	for (const cell of elements.body.querySelectorAll("td.point-cell")) markPointed(cell, -1, 0);
+	const at = pointedArea();
+	if (!at || !pivotShown()) return;
+	const cells = currentGrid();
+	const first = headingRowCount() + 1;
+	const drawn = windowedPivot()?.window;
+	const bottom = Math.min(at.bottom - first, cells.length - 1, drawn ? drawn.end - 1 : Infinity);
+	for (let row = Math.max(0, at.top - first, drawn ? drawn.start : 0); row <= bottom; row += 1) {
+		for (let column = at.left; column <= at.right; column += 1) {
+			const cell = elementAt(cells, { row, column });
+			if (cell) markPointed(cell, column, row + first);
+		}
+	}
 }
 
 // headingRowCount is how many heading rows the pivot is drawn with.
@@ -1011,7 +1043,10 @@ export function registerPivotSelection() {
 		noteActiveCellInView();
 	});
 	registerPivotWindow();
-	whenPivotRowsDraw(() => markSelection());
+	whenPivotRowsDraw(() => {
+		markSelection();
+		markPivotPointed();
+	});
 	elements.grid.addEventListener("focus", () => selectFirstCellIfFocused());
 	elements.body.addEventListener("mousedown", onMouseDown);
 	elements.body.addEventListener("mouseover", onMouseOver);
