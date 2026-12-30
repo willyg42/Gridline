@@ -5,7 +5,7 @@
 // measures (COUNT, LEN and the like), whose answer is a plain number.
 import { indexToLetters } from "./formula-columns.js";
 
-const counting = /^=\s*(COUNT|COUNTA|COUNTBLANK|COUNTIF|COUNTIFS|ROWS|COLUMNS|LEN|ROW|COLUMN|RANK|RANK\.EQ|PERCENTRANK|PERCENTRANK\.INC|MATCH|DAYS|NETWORKDAYS|YEAR|MONTH|DAY|WEEKDAY|WEEKNUM|ISOWEEKNUM)\s*\(/i;
+const counting = /^=\s*(?:ALLROWS\s*\(\s*)?(COUNT|COUNTA|COUNTUNIQUE|COUNTBLANK|COUNTIF|COUNTIFS|ROWS|COLUMNS|LEN|ROW|COLUMN|RANK|RANK\.EQ|PERCENTRANK|PERCENTRANK\.INC|MATCH|DAYS|NETWORKDAYS|YEAR|MONTH|DAY|WEEKDAY|WEEKNUM|ISOWEEKNUM)\s*\(/i;
 const inheritable = new Set(["currency", "percent"]);
 
 const columnIndex = (letters) => [...letters.toUpperCase()].reduce((total, letter) => total * 26 + letter.charCodeAt(0) - 64, 0) - 1;

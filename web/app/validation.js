@@ -14,7 +14,7 @@ import { refuseEdit } from "./protection.js";
 // Whether values from the table are marked too (Circle invalid data). Not saved.
 let circling = false;
 let editingColumn = "";
-const errorCode = /^#(DIV\/0!|VALUE!|REF!|NAME\?|N\/A|NUM!|FORMULA!|LOOKUP!|BUSY!)$/;
+const errorCode = /^#(DIV\/0!|VALUE!|REF!|NAME\?|N\/A|NUM!|FORMULA!|LOOKUP!|BUSY!|STOPPED!)$/;
 
 export const validationFor = (columnKey) => (state.validations || []).find((rule) => rule.column === columnKey) || null;
 

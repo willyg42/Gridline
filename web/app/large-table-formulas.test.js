@@ -7,6 +7,14 @@ import { fakeActions, loadBrowserModules } from "./test-env.js";
 const [{ state }, values, { forgetSheetTotals }, { forgetSheetCells }, { forgetColumnTotals }, { blankSheetPage }] = await loadBrowserModules([
 	"./state.js", "./cell-values.js", "./sheet-totals.js", "./sheet-cells.js", "./column-totals.js", "./blank-sheet-model.js",
 ]);
+const [{ formulaQuestions, letFormulaGoOn, letFormulasGoOn }, { goOnWithFormulas, stopFormulas }] = await loadBrowserModules(["./formula-stop.js", "./formula-work.js"]);
+const [{ elements }, { queueHooks }] = await loadBrowserModules(["./elements.js", "./question-queue.js"]);
+// quietToast stands in for the message at the foot of the window.
+const quietToast = (t) => {
+	const before = elements.toast;
+	t.after(() => { elements.toast = before; });
+	elements.toast = { textContent: "", classList: { add() {}, remove() {}, contains: () => false }, append() {} };
+};
 const wait = (ms = 260) => new Promise((resolve) => setTimeout(resolve, ms));
 const sep = "\u001f";
 const columns = [{ key: "id", label: "Order ID", type: "text" }, { key: "net", label: "Net sales", type: "currency" }];
@@ -64,7 +72,7 @@ function setUp(t, { on = "Report", view = {}, answer }) {
 		};
 		for (let turn = 0; turn < 6 && read() === "#BUSY!"; turn += 1) await wait();
 		const formula = values.formulaForCell(0, 1);
-		return { value: values.getCellValue(0, 1), note: values.coveredNote(formula), marked: values.coveredElsewhere(formula), reason: values.errorReason(values.getCellValue(0, 1), formula)?.summary || "" };
+		return { value: values.getCellValue(0, 1), note: values.coveredNote(formula), marked: values.coveredElsewhere(formula), offered: values.leavesRowsOut(formula), reason: values.errorReason(values.getCellValue(0, 1), formula)?.summary || "" };
 	};
 	return { asked, sheet, show };
 }
@@ -126,7 +134,7 @@ test("a range of thousands of typed cells names its rows once, not once a cell",
 	fakeActions({ globalRowNumber: (row) => row + 1, createQuerySnapshot: () => { named += 1; return { source: "gridline:sheet", sort: "", filters: [], columns: [], calculatedColumns: [] }; } });
 	for (let row = 0; row < size; row += 1) state.values[`position:${row + 1}${sep}${state.page.columns[0].key}`] = row + 1;
 	const formula = values.createFormulaRecord(`=SUM(A1:A${size})`);
-	assert.equal(formula.ranges[`A1:A${size}`].length, size);
+	assert.deepEqual(formula.ranges, {}, "a blank sheet keeps no list of a range's cells: its rows never move");
 	state.formulas = { [values.formulaCellKey(0, 1)]: formula };
 	const sum = (size * (size + 1)) / 2;
 	assert.equal(values.getCellValue(0, 1), sum);
@@ -138,4 +146,119 @@ test("a range of thousands of typed cells names its rows once, not once a cell",
 	state.values[values.formulaCellKey(9, 0)] = 1010;
 	state.formulaValueCache.clear();
 	assert.equal(values.getCellValue(0, 1), sum + 1000);
+});
+
+// Round 35: a filled column of lookups asked one query for each cell.
+for (const on of ["Orders", "Report"]) {
+	test(`a filled column of lookups and totals is one request each on ${on === "Orders" ? "the table's own sheet" : "a sheet beside it"}`, async (t) => {
+		const { asked } = setUp(t, {
+			on, answer: (kind, body) => (kind === "lookup"
+				? { each: body.values.map((value) => (value === "K3" ? { found: false } : { found: true, values: [`net of ${value}`] })) }
+				: { each: body.each.map(([{ criterion }]) => ({ rows: 1, count: 1, numbers: 1, sum: Number(criterion.slice(1)) })) }),
+		});
+		const from = on === "Orders" ? "" : "Orders!";
+		// A busy machine may take longer over the rows off screen than a drawing may.
+		const moment = queueHooks.aheadMs;
+		queueHooks.aheadMs = 10_000;
+		t.after(() => { queueHooks.aheadMs = moment; });
+		const formula = (row, column) => (column === 0 ? `=XLOOKUP("K${row + 1}", ${from}A:A, ${from}B:B)` : `=SUMIFS(${from}B:B, ${from}A:A, ">${row + 1}")`);
+		for (let row = 0; row < 90; row += 1) for (const column of [0, 1]) state.formulas[values.formulaCellKey(row, column)] = values.createFormulaRecord(formula(row, column));
+		// Only the first rows are on screen; the rest of the column is asked for with them.
+		const read = (rows) => { state.formulaValueCache.clear(); return rows.flatMap((row) => [0, 1].map((column) => values.getCellValue(row, column))); };
+		for (let turn = 0; turn < 8 && read([0, 1, 2]).includes("#BUSY!"); turn += 1) await wait();
+		assert.deepEqual(read([0, 1, 2]), ["net of K1", 1, "net of K2", 2, "#N/A", 3]);
+		assert.deepEqual(read([50, 89]), ["net of K51", 51, "net of K90", 90]);
+		assert.deepEqual(asked.map(([kind, body]) => [kind, (body.values || body.each).length]).sort(), [["lookup", 90], ["totals", 90]]);
+	});
+}
+
+test("INDEX with MATCH and COUNTUNIQUE ask Snowflake one structured question each", async (t) => {
+	for (const on of ["Orders", "Report"]) {
+		const { asked, show } = setUp(t, { on, answer: (kind) => (kind === "lookup" ? { found: true, values: ["7"] } : { rows: 9, count: 9, numbers: 0, distinct: 4 }) });
+		const from = on === "Orders" ? "" : "Orders!";
+		assert.equal((await show(`=INDEX(${from}B:B, MATCH("K900", ${from}A:A, 0))`)).value, "7");
+		assert.equal((await show(`=COUNTUNIQUE(${from}A:A)`)).value, 4);
+		assert.deepEqual(asked.map(([kind, { when, ...body }]) => [kind, body]), [
+			["lookup", { column: "id", value: "K900", returns: ["net"] }], ["totals", { columns: ["id"], distinct: true }],
+		]);
+		assert.match((await show(`=MATCH("K900", ${from}A:A, 0)`)).reason, /asks MATCH for a position in a whole column/);
+		assert.equal(asked.length, 2, "nothing is read for a formula that is refused");
+		forgetSheetTotals();
+		forgetColumnTotals();
+	}
+});
+
+// scale (round 35): a fixed total of the whole table needed a second copy of it.
+for (const on of ["Orders", "Report"]) {
+	test(`ALLROWS leaves the table's filter out of whole columns, from ${on === "Orders" ? "its own sheet" : "another"}`, async (t) => {
+		const sessions = [];
+		const filters = [{ column: "id", operator: "contains", value: "K1" }];
+		const { asked, show } = setUp(t, { on, view: { filters }, answer: (kind, body) => (kind === "lookup" ? { found: true, values: ["7"] } : { rows: 9, count: 9, numbers: 9, sum: 90, distinct: 4, ...(body.when?.length ? { sum: 5 } : {}) }) });
+		if (on === "Orders") state.filters = filters;
+		const read = globalThis.fetch;
+		globalThis.fetch = (url, init) => { if (/query-sessions$/.test(String(url))) sessions.push(JSON.parse(init.body)); return read(url, init); };
+		const from = on === "Orders" ? "" : "Orders!";
+		const plain = await show(`=SUM(${from}B:B)`);
+		assert.equal(plain.offered, true, "the filter is offered to be left out");
+		sessions.length = 0;
+		const all = await show(`=ALLROWS(SUM(${from}B:B) + SUMIFS(${from}B:B, ${from}A:A, "K1") + COUNTUNIQUE(${from}A:A))`);
+		assert.deepEqual([all.value, all.offered, all.marked], [99, false, false]);
+		assert.equal(all.note, `Every row of ${on === "Orders" ? "this sheet" : "Orders"}, whatever its filters`);
+		assert.equal((await show(`=ALLROWS(INDEX(${from}B:B, MATCH("K9", ${from}A:A, 0)))`)).value, "7");
+		assert.ok(sessions.length > 0 && sessions.every((session) => session.filters.length === 0), JSON.stringify(sessions));
+		const both = await show(`=SUM(${from}B:B) / ALLROWS(SUM(${from}B:B))`);
+		assert.deepEqual([both.value, both.offered, both.marked], [1, true, on === "Report"], "only what is inside covers every row");
+		assert.ok(asked.length >= 5);
+	});
+}
+
+// scale (round 35): nothing could stop a sheet of formulas being worked out.
+test("stopping formulas gives up their questions, asks nothing more, and goes on when told to", async (t) => {
+	quietToast(t);
+	let release = [];
+	const { asked } = setUp(t, { answer: () => new Promise((resolve) => release.push(() => resolve({ rows: 5, count: 5, numbers: 5, sum: 10 }))) });
+	t.after(() => { letFormulasGoOn(); release.forEach((each) => each()); });
+	const write = (texts) => {
+		state.formulas = Object.fromEntries(texts.map((text, row) => [values.formulaCellKey(row, 1), values.createFormulaRecord(text)]));
+		state.formulaValueCache.clear();
+	};
+	const read = (count) => Array.from({ length: count }, (_, row) => values.getCellValue(row, 1));
+	const sums = ["=SUM(Orders!B:B)", '=IFERROR(SUMIFS(Orders!B:B, Orders!A:A, "K1"), 0)', "=B1+1"];
+	write(sums);
+	assert.deepEqual(read(3), ["#BUSY!", "#BUSY!", "#BUSY!"]);
+	await wait();
+	assert.equal(asked.length, 2);
+	assert.equal(formulaQuestions(), 2);
+	stopFormulas();
+	assert.equal(formulaQuestions(), 0, "nothing is on its way");
+	assert.deepEqual(read(3), ["#STOPPED!", "#STOPPED!", "#STOPPED!"], "IFERROR does not make a number of it");
+	assert.match(values.errorReason("#STOPPED!", values.formulaForCell(0, 1)).summary, /was stopped before Snowflake answered/);
+	write([...sums, "=COUNTA(Orders!A:A)"]);
+	assert.deepEqual(read(4), ["#STOPPED!", "#STOPPED!", "#STOPPED!", "#BUSY!"], "one typed after that asks for itself");
+	await wait();
+	assert.equal(asked.length, 3, "and the stopped ones do not");
+	release.splice(0).forEach((each) => each());
+	await wait(50);
+	goOnWithFormulas();
+	assert.deepEqual(read(2), ["#BUSY!", "#BUSY!"]);
+	await wait();
+	release.splice(0).forEach((each) => each());
+	await wait(50);
+	state.formulaValueCache.clear();
+	assert.deepEqual(read(3), [10, 10, 11]);
+});
+
+test("one stopped formula typed in again goes on alone", async (t) => {
+	quietToast(t);
+	const { asked } = setUp(t, { answer: () => ({ rows: 5, count: 5, numbers: 5, sum: 10 }) });
+	t.after(letFormulasGoOn);
+	state.formulas = { [values.formulaCellKey(0, 1)]: values.createFormulaRecord("=SUM(Orders!B:B)"), [values.formulaCellKey(1, 1)]: values.createFormulaRecord("=COUNT(Orders!B:B)") };
+	const read = () => { state.formulaValueCache.clear(); return [values.getCellValue(0, 1), values.getCellValue(1, 1)]; };
+	read();
+	stopFormulas();
+	assert.deepEqual(read(), ["#STOPPED!", "#STOPPED!"]);
+	assert.equal(letFormulaGoOn("=SUM(Orders!B:B)"), true);
+	read();
+	await wait();
+	assert.deepEqual([read(), asked.length], [[10, 5], 1], "a total already read for the other answers it too");
 });

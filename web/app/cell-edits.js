@@ -7,7 +7,8 @@ import { actions } from "./actions.js";
 import { cellsText, number } from "./format.js";
 import { effectiveChanges, lastStepOf, pushAction, sameOverlay } from "./edit-history.js";
 import { typedFormat, valueOverlayFromText } from "./cell-input.js";
-import { calculatedFormulaForCell, createFormulaRecord, formatForCell, formulaCellKey, getCellValue, noteLocation, overlayForCell, ownFormatForCell, traceLocator } from "./cell-values.js";
+import { coversEveryRow, withEveryRow, withoutEveryRow } from "./every-row-model.js";
+import { calculatedFormulaForCell, cellsEdited, createFormulaRecord, formatForCell, formulaCellKey, formulaForCell, getCellValue, leavesRowsOut, noteLocation, overlayForCell, ownFormatForCell, traceLocator } from "./cell-values.js";
 import { applyQueryDefinition, restoreFollowing } from "./query-history.js";
 import { activeCell, activeCellAway, renderSelection, revealFocusColumn, selectedCells, selectionOfAreas } from "./grid-selection.js";
 import { areasText, columnRuns } from "./selection-areas.js";
@@ -18,6 +19,7 @@ import { forgetTrace } from "./trace.js";
 import { columnByNameProblem } from "./column-by-name.js";
 import { allowScanQuestion } from "./column-totals.js";
 import { allowSheetScanQuestion } from "./sheet-totals.js";
+import { letFormulaGoOn } from "./formula-stop.js";
 import { allowSheetCellReads, releaseSheetCells } from "./sheet-cells.js";
 import { editRefusal, refuseEdit } from "./protection.js";
 import { bringBack, loadSelectionFirst } from "./selection-rows.js";
@@ -220,6 +222,27 @@ export function commitFormulaToSelection() {
 	return true;
 }
 
+// setEveryRow puts the selected formulas that a filter narrows in ALLROWS, or
+// takes it away from those that are in one, as one undoable change.
+export function setEveryRow(on) {
+	if (!state.page?.rows.length || refuseEdit("content")) return false;
+	const cells = selectedCells();
+	const changes = [];
+	for (const { row, column } of cells.slice(0, 10000)) {
+		const formula = formulaForCell(row, column);
+		if (!formula) continue;
+		// What it covers is known once it has been worked out.
+		getCellValue(row, column);
+		if (on ? !leavesRowsOut(formula) : !coversEveryRow(formula.expression)) continue;
+		changes.push({ key: formulaCellKey(row, column), previous: overlayForCell(row, column), next: overlayFromInput((on ? withEveryRow : withoutEveryRow)(formula.expression), state.page.columns[column], true) });
+	}
+	if (!commitEditAction(on ? "Use every row" : "Follow the filter", changes)) return false;
+	actions.persistWorkbook();
+	actions.render();
+	if (changes.length > 1) actions.showToast(`${changes.length.toLocaleString("en-US")} formulas now ${on ? "cover every row, whatever the filter" : "follow the filter"}`);
+	return true;
+}
+
 // typedFormatChange is the change of format that typed text brings to a cell
 // ($1,200 or 10%), as a list for the same undo step: empty when the text brings
 // none, or the cell or its column has a number format already.
@@ -245,8 +268,8 @@ export function overlayFromInput(input, column, blankAsValue = true) {
 		// A formula typed in may ask about reading the whole table again.
 		allowScanQuestion(() => actions.renderVirtualRows(true));
 		// Or about another worksheet's table, or read rows of it that failed.
-		const [totals, cells] = [allowSheetScanQuestion(), allowSheetCellReads()];
-		if (totals || cells) {
+		const [totals, cells, stopped] = [allowSheetScanQuestion(), allowSheetCellReads(), letFormulaGoOn(text)];
+		if (totals || cells || stopped) {
 			state.formulaValueCache?.clear();
 			queueMicrotask(() => actions.renderVirtualRows(true));
 		}
@@ -285,7 +308,7 @@ export function commitEditAction(label, changes, domain = "content", formatChang
 	pushAction(state.editUndo, { label, domain, changes: effective, ...(formats.length ? { formatChanges: formats } : {}) });
 	forgetTrace();
 	state.editRedo = [];
-	state.formulaValueCache.clear();
+	forgetWorkedOut(state.editUndo.at(-1));
 	releaseSheetCells();
 	logCellChange(state.editUndo.at(-1));
 	return true;
@@ -310,8 +333,14 @@ function applyEditAction(action, property) {
 	else applyOverlayChanges(state.formulas, state.values, action.changes, property);
 	if (action.formatChanges) applyFormatChanges(state.formats, action.formatChanges, property);
 	forgetTrace();
-	state.formulaValueCache.clear();
+	forgetWorkedOut(action);
 	releaseSheetCells();
+}
+
+// forgetWorkedOut has the formulas that read the cells an action changed
+// worked out again. A format or a note changes no value.
+function forgetWorkedOut(action) {
+	if (action.domain === "content") cellsEdited(action.changes.map((change) => change.key));
 }
 
 // changedPlace is where an action's cells are on this sheet: the block they

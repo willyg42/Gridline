@@ -8,6 +8,9 @@
 import { state } from "./state.js";
 import { createAnswerCache, tooManyAnswers } from "./answer-cache.js";
 import { columnLookup, columnTotals } from "./page-loading.js";
+import { askingAhead, createQuestionQueue } from "./question-queue.js";
+import { lookupBatch, totalsBatch } from "./question-batches.js";
+import { mayNotAsk } from "./formula-stop.js";
 import { agreedLargeScan, agreedScanNoted, askWhenIdle, largeScanQuestion } from "./scan-guard.js";
 import { showToast } from "./toast.js";
 import { scanStep } from "./column-totals-model.js";
@@ -18,8 +21,8 @@ import { activeConnectedTable } from "./workbook-access.js";
 const settleMs = 200;
 const maximumPending = 8;
 const remembered = createAnswerCache();
-// Requests on their way, by key; the selection summary keeps only its latest.
-const pending = new Map();
+// Requests on their way; the selection summary keeps only its latest.
+const queue = createQuestionQueue({ settleMs, maximumPending });
 let summaryKey = null;
 // Whether the whole-table question is open for a formula.
 let asking = false;
@@ -64,7 +67,10 @@ export function wholeColumnTotals(columns, rerender, { summary = true, when = nu
 		return totals;
 	});
 	const key = () => (want === null ? totalsKey(columns, when, rows) : JSON.stringify(["want", want, totalsKey(columns, when, rows)]));
-	return askWhole(key, ask, rerender, summary);
+	const batch = when?.length && !rows && !want && !summary
+		? totalsBatch(() => keyFor(columns, null, { reads: [...columns, ...when.map((condition) => condition.column)] }), when, (each, signal) => columnTotals(columns, signal, null, null, { each }))
+		: null;
+	return askWhole(key, ask, rerender, { summary, batch });
 }
 
 // stretchOf is the rows a total covers, or null when they are every row of the
@@ -99,14 +105,14 @@ const totalsKey = (columns, when, rows) => (rows ? JSON.stringify([keyFor(column
 export function expectWholeColumnTotals(columns, rerender) {
 	if (!columns) return { settle() {} };
 	const key = keyFor(columns, null);
-	if (knownAnswer(key) || pending.has(key)) return { settle() {} };
+	if (knownAnswer(key) || queue.has(key)) return { settle() {} };
 	let open = true;
-	pending.set(key, { cancel: () => { open = false; pending.delete(key); } });
+	const release = queue.hold(key, () => { open = false; });
 	return {
 		settle(totals) {
 			if (!open) return;
 			open = false;
-			pending.delete(key);
+			release();
 			if (totals) remember(key, { status: "ready", totals });
 			rerender();
 		},
@@ -127,51 +133,35 @@ export function wholeColumnTotalKnown(columns) {
 // in the table, nor which match comes first.
 export function wholeColumnLookup(question, rerender) {
 	const key = () => JSON.stringify(["lookup", question.value, keyFor([question.column, ...question.returns], null, { ordered: true })]);
-	return askWhole(key, (signal) => columnLookup(question, signal), rerender, false, "Looking values up across the table", true);
+	const batch = lookupBatch(() => keyFor([question.column, ...question.returns], null, { ordered: true }), question, columnLookup);
+	return askWhole(key, (signal) => columnLookup(question, signal), rerender, { action: "Looking values up across the table", refusals: true, batch });
 }
 
-function askWhole(currentKey, ask, rerender, summary, action = "Totalling whole columns", refusals = false) {
+function askWhole(currentKey, ask, rerender, { summary = false, action = "Totalling whole columns", refusals = false, batch = null } = {}) {
 	const key = currentKey();
 	const known = knownAnswer(key);
 	if (known) return known.status === "unsupported" && !refusals ? null : known;
+	if (!summary && mayNotAsk()) return { status: "stopped" };
 	// A selection's summary is a read of the selected columns, not a formula.
 	const question = largeScanQuestion(summary ? "Totalling the selection" : action);
 	if (question) return scanAnswer(question, rerender, summary);
-	if (pending.has(key)) return { status: "loading" };
+	if (queue.has(key)) return { status: "loading" };
 	if (summary) {
-		if (summaryKey && summaryKey !== key) pending.get(summaryKey)?.cancel();
+		if (summaryKey && summaryKey !== key) queue.cancel(summaryKey);
 		summaryKey = key;
 	}
 	if (!summary && remembered.isFull()) return { status: "failed", error: `${tooManyAnswers}. A pivot answers many totals in one query` };
-	if (pending.size >= maximumPending) return { status: "loading" };
+	const asked = {
+		ask, rerender, batch, summary,
+		moved: () => currentKey() !== key,
+		answered: (totals) => remember(key, totals && !totals.unavailable ? { status: "ready", totals } : { status: "unsupported", reason: totals?.reason || "" }),
+		failed: (error) => remember(key, { status: "failed", error: error.message }),
+	};
+	if (queue.join(key, asked) || askingAhead() || queue.isFull()) return { status: "loading" };
 	// A formula agreed to earlier reads the whole table again when its data or
 	// definition changes; say so rather than spend credits without a word.
 	if (!summary && agreedScanNoted(action)) noteRerun(action);
-	const controller = new AbortController();
-	const timer = setTimeout(() => {
-		// The view moved on while this waited: what would be asked now is
-		// another question, and its answer must not be kept under this one.
-		if (currentKey() !== key) {
-			pending.delete(key);
-			rerender();
-			return;
-		}
-		ask(controller.signal)
-			.then((totals) => {
-				if (totals === undefined || controller.signal.aborted) return;
-				remember(key, totals && !totals.unavailable ? { status: "ready", totals } : { status: "unsupported", reason: totals?.reason || "" });
-			})
-			.catch((error) => {
-				if (error.name === "AbortError") return;
-				remember(key, { status: "failed", error: error.message });
-			})
-			.finally(() => {
-				if (!pending.has(key) || controller.signal.aborted) return;
-				pending.delete(key);
-				rerender();
-			});
-	}, settleMs);
-	pending.set(key, { cancel: () => { clearTimeout(timer); controller.abort(); pending.delete(key); } });
+	queue.ask(key, asked);
 	return { status: "loading" };
 }
 
@@ -228,7 +218,7 @@ function remember(key, answer) {
 
 // forgetColumnTotals drops what is known: Refresh reads the data again.
 export function forgetColumnTotals() {
-	for (const request of [...pending.values()]) request.cancel();
+	queue.cancelAll();
 	summaryKey = null;
 	remembered.clear();
 }

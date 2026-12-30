@@ -13,7 +13,8 @@ import { booleanText, formatNumericValue, formatSummaryNumber, number } from "./
 import { formatWithCode } from "./number-format-code.js";
 import { activeCellOf, activeRowLoaded, activeRowNumber, cellCount, clampIndex, placeSelection, rangeReference, rowSpan, selectionBoundsFor, selectionEnds, spanRows } from "./selection.js";
 import { largeScanQuestion } from "./scan-guard.js";
-import { calculatedFormulaForCell, columnFormatFor, formatForCell, formulaForCell, getCellValue, errorReason, formulaBarNote, overlayForCell } from "./cell-values.js";
+import { calculatedFormulaForCell, columnFormatFor, formatForCell, formulaForCell, getCellValue, errorReason, formulaBarNote, leavesRowsOut, overlayForCell } from "./cell-values.js";
+import { coversEveryRow } from "./every-row-model.js";
 import { renderFreezeLabel } from "./columns-panel.js";
 import { renderColumnStatsButton } from "./column-stats.js";
 import { whyNoTotal, wholeColumnTotals } from "./column-totals.js";
@@ -473,8 +474,10 @@ export function renderSelection(scroll = false, options = {}) {
 		if (!away && !(state.pivotResult && !elements.pivotBanner.hidden)) {
 			const value = getCellValue(activeRow, activeColumn);
 			const shown = formulaForCell(activeRow, activeColumn);
-			renderFormulaError(value, errorReason(value, shown), formulaBarNote(shown));
+			renderFormulaError(value, errorReason(value, shown), formulaBarNote(shown), shown);
 		}
+		// Figures that left out cells still loading follow as those arrive.
+		if (summaryWaits) renderSelectionSummary(bounds);
 		return;
 	}
 	// The bar holds another worksheet's formula, which points at this one's cells.
@@ -500,7 +503,7 @@ export function renderSelection(scroll = false, options = {}) {
 	if (barShown.size > 10) barShown.delete(barShown.keys().next().value);
 	elements.formula.value = shownInBar.text;
 	elements.formula.classList.toggle("has-formula", shownInBar.formula);
-	renderFormulaError(value, errorReason(value, formula), formulaBarNote(formula));
+	renderFormulaError(value, errorReason(value, formula), formulaBarNote(formula), formula);
 	state.formulaEditing = false;
 	refreshFormulaHighlight();
 	// The first summary of a sheet that loads or comes back is written
@@ -575,7 +578,21 @@ function renderPickedCells(cells) {
 // renderFormulaError explains an error in the active cell at the end of the
 // formula bar, so the reason is on screen without hovering. A formula with a
 // value has there what is to be known of it (`note`): the rows it covers.
-export function renderFormulaError(value, reason = "", note = "") {
+// everyRowButton offers a formula whose rows a filter narrows every row of the
+// table (ALLROWS), or gives one that has them back to the filter.
+function everyRowButton(formula) {
+	const covers = coversEveryRow(formula?.expression);
+	if (!covers && !(formula && leavesRowsOut(formula))) return null;
+	const button = document.createElement("button");
+	button.type = "button";
+	button.className = "formula-error-action";
+	button.dataset.everyRow = covers ? "off" : "on";
+	button.textContent = covers ? "Follow the filter" : "Use every row";
+	button.title = covers ? "Take ALLROWS away, so the formula covers the rows its table's search and filters keep" : "Put the formula in ALLROWS, so it covers every row of the table, whatever its search and filters";
+	return button;
+}
+
+export function renderFormulaError(value, reason = "", note = "", formula = null) {
 	const target = elements.formulaError;
 	if (!target) return;
 	const explanation = errorExplanation(value, { first: state.pageRowNumbers?.[0], last: state.pageRowNumbers?.at(-1) }, reason);
@@ -589,6 +606,8 @@ export function renderFormulaError(value, reason = "", note = "") {
 			const text = document.createElement("span");
 			text.textContent = said.replaceAll("\n", " · ");
 			target.append(text);
+			const button = everyRowButton(formula);
+			if (button) target.prepend(button);
 		}
 		return void (target.title = said);
 	}
@@ -602,8 +621,20 @@ export function renderFormulaError(value, reason = "", note = "") {
 		ask.title = "Ask again whether to read the whole table for this formula";
 		target.append(ask);
 	}
+	if (explanation.code === "#STOPPED!") {
+		const goOn = document.createElement("button");
+		goOn.type = "button";
+		goOn.className = "formula-error-action";
+		goOn.dataset.goOn = "";
+		goOn.textContent = "Go on";
+		goOn.title = "Go on working out every formula that was stopped";
+		target.append(goOn);
+	}
 	const text = document.createElement("span");
-	text.textContent = waiting ? `This cell ${explanation.summary}` : `${explanation.code} ${explanation.summary}`;
+	// A value the filter hides reads as not there.
+	const button = explanation.code === "#N/A" ? everyRowButton(formula) : null;
+	if (button) target.append(button);
+	text.textContent = waiting ? explanation.summary : `${explanation.code} ${explanation.summary}`;
 	target.append(text);
 	target.title = explanation?.full || "";
 }
@@ -669,6 +700,7 @@ export function renderSelectionSummary(bounds) {
 	// A whole-column total can finish after the grid's page has gone (a pivot
 	// or another worksheet is shown); there is nothing to describe then.
 	if (!state.page) return;
+	summaryWaits = false;
 	// The rows asked for could not be read: the ones behind the message are the
 	// view before, and their figures are not this search's or these filters'.
 	if (state.connectedTableError) {
@@ -712,11 +744,17 @@ export function renderSelectionSummary(bounds) {
 	// Typed values in a sum of loaded cells are in it, and it says so.
 	const anyTyped = !isBlankSheetSource(state.source) && [state.values, state.formulas].some((store) => Object.keys(store || {}).length);
 	let typed = 0;
+	let waiting = 0;
 	// Nothing is below the last cell used on a blank sheet, however long it is.
 	const lastRow = !picked && isBlankSheetSource(state.source) ? lastUsedCell(state).row - 1 : Infinity;
 	const within = { ...bounds, endRow: Math.min(bounds.endRow, lastRow) };
 	for (const { row, column } of !several && within.endRow < within.startRow ? [] : selectedCells(within, lastRow)) {
 		const value = getCellValue(row, column);
+		// One Snowflake has not answered yet holds no value to add up or count.
+		if (value === "#BUSY!") {
+			waiting += 1;
+			continue;
+		}
 		if (anyTyped && overlayForCell(row, column)) typed += 1;
 		if (value !== null && value !== undefined && value !== "") count += 1;
 		const type = state.page.columns[column].type;
@@ -751,11 +789,16 @@ export function renderSelectionSummary(bounds) {
 	else if (partial && apart) parts.unshift(`Loaded rows only (${number.format(state.page.rows.length)})`, "No exact total: the areas cover different rows; select them one at a time");
 	else if (partial) parts.unshift(`Loaded rows only (${number.format(state.page.rows.length)})${whole?.status === "loading" ? ", totalling all rows…" : ""}`);
 	if (whole?.status === "failed") parts.push(whole.error);
+	summaryWaits = waiting > 0;
+	if (waiting) parts.unshift(`${number.format(waiting)} ${waiting === 1 ? "cell" : "cells"} still loading, not in these figures`);
 	const text = parts.join("  ·  ");
-	if (!partial && !picked) completeSummary = { about, text };
+	if (!partial && !picked && !waiting) completeSummary = { about, text };
 	writeSummary(text);
 	renderColumnStatsButton();
 }
+
+// Whether the summary shown says that cells are still loading.
+let summaryWaits = false;
 
 // The last summary worked out over all of the selection, and what it was of.
 let completeSummary = { about: "", text: "" };

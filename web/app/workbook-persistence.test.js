@@ -13,7 +13,7 @@ function setUp({ storage } = {}) {
 	registerActions(Object.fromEntries(["invalidateAsyncRequests", "loadPage", "showSourceSetup"].map((name) => [name, (...args) => calls.push([name, ...args])])));
 	toasts.length = 0;
 	stored = [];
-	elements.toast = { classList: { add() {}, remove() {} }, set textContent(text) { toasts.push(text); } };
+	elements.toast = { classList: { add() {}, remove() {}, contains: () => false }, set textContent(text) { toasts.push(text); } };
 	globalThis.localStorage = { getItem: () => null, setItem: storage || ((key, value) => stored.push([key, value])), removeItem() {} };
 	Object.assign(state, {
 		source: "DB.S.T", sort: "a", direction: "desc", search: "acme", filters: [{ column: "a", operator: "equals", value: "1" }], pageSize: 100,

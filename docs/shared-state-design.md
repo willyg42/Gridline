@@ -59,7 +59,8 @@ CREATE TABLE IF NOT EXISTS GRIDLINE_APP.APP.QUERY_SESSIONS (
   seconds. A cancel or close on this instance updates its cache at once.
 - Each instance deletes expired rows every five minutes, so cleanup does not
   depend on any one instance staying up.
-- The 256-session bound applies to the in-memory store. The table relies on the
+- The 256-session bound applies to the in-memory store, which gives up a
+  person's oldest session for their new one when it is full. The table relies on the
   30-minute expiry and the sweep.
 
 ## The export ticket table

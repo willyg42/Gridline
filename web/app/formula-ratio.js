@@ -35,9 +35,9 @@ function tokensOf(source) {
 // or round. A count answers with a plain number.
 const answersWith = {
 	SUM: [0], SUMIFS: [0], AVERAGE: [0], AVERAGEIFS: [0], MEDIAN: [0], MIN: [0], MAX: [0], MINIFS: [0], MAXIFS: [0],
-	SUMIF: [2, 0], AVERAGEIF: [2, 0], ABS: [0], ROUND: [0], ROUNDUP: [0], ROUNDDOWN: [0], IFERROR: [0], IFNA: [0], IF: [1, 2], XLOOKUP: [2],
+	SUMIF: [2, 0], AVERAGEIF: [2, 0], ABS: [0], ROUND: [0], ROUNDUP: [0], ROUNDDOWN: [0], IFERROR: [0], IFNA: [0], IF: [1, 2], XLOOKUP: [2], ALLROWS: [0],
 };
-const counts = new Set(["COUNT", "COUNTA", "COUNTBLANK", "COUNTIF", "COUNTIFS", "ROWS", "COLUMNS", "LEN"]);
+const counts = new Set(["COUNT", "COUNTA", "COUNTUNIQUE", "COUNTBLANK", "COUNTIF", "COUNTIFS", "ROWS", "COLUMNS", "LEN"]);
 
 // What each part of the formula is measured in: `power` is 1 for money, 0 for
 // a plain number or a ratio, -1 for one over money, and null for a typed

@@ -247,6 +247,31 @@ function formatISODate(year, month, day) {
 		return String(number).padStart(2, "0");
 	}
 
+	// foldCase is text as a criterion compares it, ignoring case: each character
+	// as the patterns of criterionMatcher fold it.
+	const foldCase = (text) => (/^[\0-\x7f]*$/.test(text) ? text.toUpperCase() : text.replace(/[^]/g, (character) => {
+		const upper = character.toUpperCase();
+		return upper.length !== 1 || (upper < "\x80" && character >= "\x80") ? character : upper;
+	}));
+
+	// placesEqual is where in a list a criterion that asks for one value is met,
+	// from the list's index, or null when it is to be read through.
+	function placesEqual(list, { equals }) {
+		const places = equals && indexFor(list, "criterion", () => {
+			const maps = { number: new Map(), text: new Map() };
+			const add = (map, key, place) => { if (map.has(key)) map.get(key).push(place); else map.set(key, [place]); };
+			list.forEach((cell, place) => {
+				const text = String(cell ?? "");
+				const number = text.trim() === "" ? Number.NaN : Number(text);
+				if (Number.isFinite(number)) add(maps.number, number, place);
+				add(maps.text, foldCase(text), place);
+			});
+			return maps;
+		});
+		if (!places) return null;
+		return ("number" in equals ? places.number.get(equals.number) : places.text.get(equals.text)) || [];
+	}
+
 	// criterionMatcher reads a COUNTIF-style criterion: "West", ">1000",
 	// "<>Closed", "North*", "" (blank) or "<>" (not blank). Text ignores case,
 	// * and ? are wildcards and ~ escapes them; a number compares with a cell's
@@ -265,11 +290,11 @@ function formatISODate(year, month, day) {
 		const compare = (left, right) => ({ "=": left === right, ">": left > right, ">=": left >= right, "<": left < right, "<=": left <= right })[operator];
 		const target = asNumber(text);
 		if (target !== null) {
-			return (cell) => {
+			return Object.assign((cell) => {
 				const number = asNumber(cell);
 				if (operator === "<>") return number === null || number !== target;
 				return number !== null && compare(number, target);
-			};
+			}, operator === "=" ? { equals: { number: target } } : {});
 		}
 		if (operator === "=" || operator === "<>") {
 			let pattern = "";
@@ -281,13 +306,70 @@ function formatISODate(year, month, day) {
 				else pattern += character.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 			}
 			const expression = new RegExp(`^${pattern}$`, "i");
-			return (cell) => expression.test(String(cell ?? "")) === (operator === "=");
+			const plain = operator === "=" && !/[*?~]/.test(text);
+			return Object.assign((cell) => expression.test(String(cell ?? "")) === (operator === "="), plain ? { equals: { text: foldCase(text) } } : {});
 		}
 		if (text === "") throw new Error("#VALUE!");
 		return (cell) => {
 			const value = String(cell ?? "");
 			return value !== "" && compare(value.toLowerCase() < text.toLowerCase() ? -1 : value.toLowerCase() > text.toLowerCase() ? 1 : 0, 0);
 		};
+	}
+
+	// listOf is an argument's values as one list: a range's own list, not a copy.
+	const flat = new WeakSet();
+	function listOf(value) {
+		if (!Array.isArray(value)) return [value];
+		if (flat.has(value)) return value;
+		const list = value.some(Array.isArray) ? value.flat(Infinity) : value;
+		flat.add(list);
+		return list;
+	}
+
+	// The places of each value in a range, worked out once for all the formulas
+	// that search it: a resolver gives the same list for the same range until
+	// a cell in it changes. A list searched only once is read through instead.
+	const searched = new WeakMap();
+	const worthIndexing = 100;
+	function indexFor(list, kind, build) {
+		if (list.length < worthIndexing) return null;
+		let kinds = searched.get(list);
+		if (!kinds) searched.set(list, kinds = {});
+		if (!(kind in kinds)) kinds[kind] = null;
+		else kinds[kind] ||= build();
+		return kinds[kind];
+	}
+
+	// firstEqual is the place of the first value (or with `last`, the last) of
+	// every `width`th that compare() finds equal to `value`, or -1. Two values
+	// that both read as numbers are equal as numbers, any others as text.
+	function firstEqual(list, value, { width = 1, last = false } = {}) {
+		const asNumber = (cell) => (cell !== "" && Number.isFinite(Number(cell)) ? Number(cell) : null);
+		const asText = (cell) => String(cell ?? "").toLocaleLowerCase();
+		const count = Math.ceil(list.length / width);
+		const places = indexFor(list, `equal ${width} ${last}`, () => {
+			const maps = { numbers: new Map(), texts: new Map(), all: new Map() };
+			const add = (map, key, place) => { if (last || !map.has(key)) map.set(key, place); };
+			for (let place = 0; place < count; place += 1) {
+				const cell = list[place * width];
+				const number = asNumber(cell);
+				if (number === null) add(maps.texts, asText(cell), place);
+				else add(maps.numbers, number, place);
+				add(maps.all, asText(cell), place);
+			}
+			return maps;
+		});
+		if (!places) {
+			for (let step = 0; step < count; step += 1) {
+				const place = last ? count - 1 - step : step;
+				if (compare(list[place * width], value, "=")) return place;
+			}
+			return -1;
+		}
+		const number = asNumber(value);
+		const found = (number === null ? [places.all.get(asText(value))] : [places.numbers.get(number), places.texts.get(asText(value))]).filter((place) => place !== undefined);
+		if (!found.length) return -1;
+		return last ? Math.max(...found) : Math.min(...found);
 	}
 
 	const conditionalFunctions = ["COUNTIF", "SUMIF", "AVERAGEIF", "COUNTIFS", "SUMIFS", "AVERAGEIFS", "MAXIFS", "MINIFS"];
@@ -346,8 +428,8 @@ function formatISODate(year, month, day) {
 
 	// conditionalResult works a conditional aggregate out over loaded cells.
 	function conditionalResult(measure, conditions, values) {
-		const columns = conditions.map((condition) => ({ cells: [condition.range].flat(Infinity), matches: criterionMatcher(condition.criterion) }));
-		const sums = values === null || values === undefined ? null : [values].flat(Infinity);
+		const columns = conditions.map((condition) => ({ cells: listOf(condition.range), matches: criterionMatcher(condition.criterion) }));
+		const sums = values === null || values === undefined ? null : listOf(values);
 		const length = columns[0].cells.length;
 		if (columns.some((column) => column.cells.length !== length) || (sums && sums.length !== length)) throw new Error("#VALUE!");
 		let count = 0;
@@ -355,7 +437,10 @@ function formatISODate(year, month, day) {
 		let numbers = 0;
 		let maximum = -Infinity;
 		let minimum = Infinity;
-		for (let index = 0; index < length; index += 1) {
+		// The fewest rows that one of the conditions leaves, where that is known.
+		const places = columns.map((column) => placesEqual(column.cells, column.matches)).reduce((fewest, found) => (found && (!fewest || found.length < fewest.length) ? found : fewest), null);
+		for (let step = 0; step < (places || columns[0].cells).length; step += 1) {
+			const index = places ? places[step] : step;
 			if (!columns.every((column) => column.matches(column.cells[index]))) continue;
 			count += 1;
 			if (!sums) continue;
@@ -376,10 +461,10 @@ function formatISODate(year, month, day) {
 	// (.P). They need the squared distances from the average with the totals.
 	const spreadFunctions = ["STDEV.S", "STDEV.P", "VAR.S", "VAR.P"];
 	// The aggregates that may total a whole column where its data lives.
-	const wholeAggregates = ["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", ...spreadFunctions];
+	const wholeAggregates = ["SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "COUNTUNIQUE", ...spreadFunctions];
 	// What an aggregate wants of the totals besides the usual figures, as the
-	// resolvers' last argument: nothing, or their spread.
-	const wantOf = (name) => (spreadFunctions.includes(name) ? [{ spread: true }] : []);
+	// resolvers' last argument: nothing, their spread, or how many are different.
+	const wantOf = (name) => (spreadFunctions.includes(name) ? [{ spread: true }] : name === "COUNTUNIQUE" ? [{ distinct: true }] : []);
 
 	// wholeSheetAggregate is such an aggregate of one whole column of another
 	// worksheet's table (=SUM(Targets!C:C)), totalled where that table lives, as
@@ -462,10 +547,36 @@ function formatISODate(year, month, day) {
 		if (!resolvers.lookup) throw new Error("#VALUE!");
 		const answer = resolvers.lookup({ column, value, returns: [returnColumn], ...(sheet ? { sheet } : {}) });
 		if (answer.cells) {
-			const index = answer.cells.findIndex((cell) => compare(cell, value, "="));
+			const index = firstEqual(answer.cells, value);
 			return index < 0 ? { found: false } : { found: true, value: answer.returns[0][index] };
 		}
 		return answer.found ? { found: true, value: answer.values[0] } : { found: false };
+	}
+
+	// A MATCH over a whole column, standing by itself as INDEX's row, waits for
+	// INDEX to say which column's value is wanted: the two together are the
+	// lookup that XLOOKUP is, and the position alone is never worked out.
+	const isMatched = (value) => Boolean(value && typeof value === "object" && value.matched);
+
+	// wholeIndex is INDEX over whole columns too large to read as cells.
+	function wholeIndex({ wholeColumns, sheet, sheetName }, row, columnNumber, resolvers) {
+		const column = columnNumber === undefined ? 1 : Math.trunc(toNumber(columnNumber));
+		if (!(column >= 1)) throw new Error("#VALUE!");
+		const [first, last] = [wholeColumns.start, wholeColumns.end].map(columnIndex).sort((left, right) => left - right);
+		if (first + column - 1 > last) throw new Error("#REF!");
+		const letters = columnLetters(first + column - 1);
+		if (isMatched(row)) {
+			// Both columns are of one table: a row found in one has no place in another.
+			if (row.matched.sheet !== sheet) refuse(resolvers, "matches a value on one sheet and reads the column of another; across whole columns both are of the same table.");
+			const answer = wholeLookup(resolvers, row.matched.column, row.matched.value, letters, sheet);
+			if (!answer.found) throw new Error("#N/A");
+			return answer.value;
+		}
+		const number = Math.trunc(toNumber(row));
+		if (!(number >= 1)) throw new Error("#VALUE!");
+		if (!sheetName && resolvers.reference) return resolvers.reference(`${letters}${number}`);
+		if (!sheetName || !resolvers.sheetReference) throw new Error("#REF!");
+		return resolvers.sheetReference(sheetName, `${letters}${number}`);
 	}
 
 	// refuse is a #VALUE! for what a function does not do, said to the resolvers
@@ -478,8 +589,9 @@ function formatISODate(year, month, day) {
 	// lookupFunction is XLOOKUP, VLOOKUP and MATCH. Ranges arrive as loaded
 	// values with their width, or as whole columns ({ wholeColumns }), which
 	// the resolver looks up across the table: exact matches only, as MATCH's
-	// position across the table is not worked out.
-	function lookupFunction(name, args, resolvers) {
+	// position across the table is not worked out, except for the INDEX it
+	// stands in (`inIndex`).
+	function lookupFunction(name, args, resolvers, inIndex = false) {
 		if (name === "XLOOKUP") {
 			if (args.length < 3 || args.length > 6) throw new Error("#FORMULA!");
 			const [value, within, returned, notFound, matchMode = 0, searchMode = 1] = args;
@@ -497,22 +609,21 @@ function formatISODate(year, month, day) {
 				const answer = wholeLookup(resolvers, within.wholeColumns.start, value, returned.wholeColumns.start, within.sheet);
 				return answer.found ? answer.value : missing();
 			}
-			const cells = [within].flat(Infinity);
-			const values = [returned].flat(Infinity);
+			const cells = listOf(within);
+			const values = listOf(returned);
 			if (values.length !== cells.length || (within.width ?? 1) !== 1 && within.width !== cells.length) throw new Error("#VALUE!");
-			const order = cells.map((_, index) => index);
-			if (direction === -1) order.reverse();
-			const index = order.find((position) => compare(cells[position], value, "="));
-			return index === undefined ? missing() : values[index];
+			const index = firstEqual(cells, value, { last: direction === -1 });
+			return index < 0 ? missing() : values[index];
 		}
 		if (name === "INDEX") {
 			// INDEX(range, row, [column]): the cell at that row and column of the
 			// range, counted from 1. A single row or column takes one number.
 			if (args.length < 2 || args.length > 3) throw new Error("#FORMULA!");
 			const [within, rowNumber, columnNumber] = args;
-			if (isWhole(within)) throw new Error("#VALUE!");
-			const cells = [within].flat(Infinity);
-			const width = within.width ?? 1;
+			if (isWhole(within)) return wholeIndex(within, rowNumber, columnNumber, resolvers);
+			if (isMatched(rowNumber)) refuse(resolvers, "looks for the row in a whole column and reads it from a range.", "Use whole columns for both, or ranges of the same rows.");
+			const cells = listOf(within);
+			const width = within?.width ?? 1;
 			const height = cells.length / width;
 			let row = Math.trunc(toNumber(rowNumber));
 			let column = columnNumber === undefined ? 1 : Math.trunc(toNumber(columnNumber));
@@ -538,23 +649,24 @@ function formatISODate(year, month, day) {
 				if (!answer.found) throw new Error("#N/A");
 				return answer.value;
 			}
-			const cells = [table].flat(Infinity);
+			const cells = listOf(table);
 			const width = table.width ?? 1;
 			if (offset >= width) throw new Error("#REF!");
-			const firsts = [];
-			for (let index = 0; index < cells.length; index += width) firsts.push(cells[index]);
-			const row = exact ? firsts.findIndex((cell) => compare(cell, value, "=")) : approximatePosition(firsts, value, 1);
+			const row = exact ? firstEqual(cells, value, { width }) : approximatePosition(cells.filter((_, index) => index % width === 0), value, 1);
 			if (row < 0) throw new Error("#N/A");
 			return cells[row * width + offset];
 		}
 		if (args.length < 2 || args.length > 3) throw new Error("#FORMULA!");
 		const [value, within, matchType = 1] = args;
 		lookupError(value);
-		if (isWhole(within)) refuse(resolvers, "asks MATCH for a position in a whole column, which is not worked out across a whole table.", "Use a range of rows, or XLOOKUP for the value itself.");
-		const cells = [within].flat(Infinity);
+		if (isWhole(within)) {
+			if (inIndex && Math.sign(toNumber(matchType)) === 0 && within.wholeColumns.start === within.wholeColumns.end) return { matched: { value, column: within.wholeColumns.start, sheet: within.sheet } };
+			refuse(resolvers, inIndex ? "asks MATCH for the nearest value in a whole column; across a whole table it finds exact matches in one column only." : "asks MATCH for a position in a whole column, which is not worked out across a whole table.", inIndex ? "Make MATCH's last argument 0." : "Put the MATCH right inside INDEX, as in INDEX(E:E, MATCH(value, A:A, 0)), use XLOOKUP for the value itself, or use a range of rows.");
+		}
+		const cells = listOf(within);
 		if ((within.width ?? 1) !== 1 && within.width !== cells.length) throw new Error("#N/A");
 		const type = Math.sign(toNumber(matchType));
-		const position = type === 0 ? cells.findIndex((cell) => compare(cell, value, "=")) : approximatePosition(cells, value, type);
+		const position = type === 0 ? firstEqual(cells, value) : approximatePosition(cells, value, type);
 		if (position < 0) throw new Error("#N/A");
 		return position + 1;
 	}
@@ -946,6 +1058,15 @@ function formatISODate(year, month, day) {
 			return Number.isFinite(numeric) ? numeric : null;
 		}).filter((value) => value !== null);
 		const count = numbers.length + totalled.reduce((total, part) => total + (part.numbers || 0), 0);
+		if (name === "COUNTUNIQUE") {
+			// Values of two columns totalled apart may be the same ones.
+			if (totalled.length && args.length > 1) throw new Error("#VALUE!");
+			if (totalled.length) {
+				if (typeof totalled[0].distinct !== "number") throw new Error("#VALUE!");
+				return totalled[0].distinct;
+			}
+			return new Set(cells.filter((value) => value !== null && value !== undefined && value !== "").map(distinctKey)).size;
+		}
 		const sum = numbers.reduce((total, value) => total + value, 0) + totalled.reduce((total, part) => total + (part.sum || 0), 0);
 		if (name === "COUNT") return count;
 		if (name === "SUM") return sum;
@@ -955,6 +1076,14 @@ function formatISODate(year, month, day) {
 		const extremes = [...numbers, ...totalled.filter((part) => part.numbers).map((part) => (name === "MIN" ? part.minimum : part.maximum))];
 		// One at a time: a long range is more values than a call takes at once.
 		return extremes.reduce((found, value) => (name === "MIN" ? Math.min(found, value) : Math.max(found, value)));
+	}
+
+	// distinctKey tells different values apart: 5 and "5.00" are one number, and
+	// text differs by any character, so "007" is not 7, nor "west" "West".
+	function distinctKey(value) {
+		if (typeof value === "number") return value;
+		const text = String(value);
+		return text.length <= 16 && /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(text) ? Number(text) : text;
 	}
 
 	// spreadOf is STDEV.S, STDEV.P, VAR.S or VAR.P of numbers and of columns
@@ -1203,7 +1332,7 @@ function formatISODate(year, month, day) {
 					return parseExpression();
 				} catch (error) {
 					// A value still on its way is not an error to replace with another.
-					if (["#FORMULA!", "#NAME?", "#BUSY!"].includes(error.message)) throw error;
+					if (["#FORMULA!", "#NAME?", "#BUSY!", "#STOPPED!"].includes(error.message)) throw error;
 					position = start;
 					skipArgument();
 					return errorValue;
@@ -1261,13 +1390,27 @@ function formatISODate(year, month, day) {
 			// Where a TEXTSPLIT stands right inside an INDEX, the one place its
 			// several values can go: a cell holds one.
 			let splitAt = -1;
+			// Where a MATCH stands as INDEX's row.
+			let matchAt = -1;
 			const parseFunction = () => {
 				const startedAt = position;
 				const typedName = consume("identifier").value.toUpperCase();
-				const name = functionAliases[typedName] || typedName;
+				let name = functionAliases[typedName] || typedName;
 				if (name === "LET") return parseLet();
 				consume("punctuation", "(");
 				if (name === "GETPIVOTDATA") return parsePivotData();
+				if (name === "ALLROWS") {
+					// Whole columns read inside it are every row, whatever the filters.
+					const outside = resolvers;
+					if (resolvers.everyRow) resolvers = resolvers.everyRow(resolvers);
+					try {
+						const value = parseExpression();
+						consume("punctuation", ")");
+						return value;
+					} finally {
+						resolvers = outside;
+					}
+				}
 				// ISNUMBER of one cell asks the grid, which knows the columns that hold numbers.
 				// A LET name for one cell, and brackets around the cell, are looked through.
 				if (name === "ISNUMBER" && resolvers.isNumber) {
@@ -1283,6 +1426,12 @@ function formatISODate(year, month, day) {
 					}
 				}
 				if (name === "TEXTSPLIT" && splitAt !== startedAt) throw new Error("#VALUE!");
+				// COUNTA(UNIQUE(range)) is how many different values there are.
+				const unique = name === "COUNTA" && current()?.type === "identifier" && current().value.toUpperCase() === "UNIQUE" && isCall();
+				if (unique) {
+					position += 2;
+					name = "COUNTUNIQUE";
+				}
 				const args = [];
 				if (name === "INDEX") splitAt = position;
 				if (!at(")")) {
@@ -1313,12 +1462,13 @@ function formatISODate(year, month, day) {
 							const wholeLetters = !/\d/.test(token.start) && !/\d/.test(token.end);
 							const totalled = conditionalFunctions.includes(name) || wholeAggregates.includes(name);
 							// So is a value looked up in more rows than are read as cells.
-							const looked = wholeLetters && ["XLOOKUP", "VLOOKUP"].includes(name) && resolvers.sheetLookup;
+							const looked = wholeLetters && lookupFunctions.includes(name) && resolvers.sheetLookup;
 							// The aggregates may total a long stretch of its rows there too.
 							const read = looked || (wholeLetters && totalled && resolvers.sheetColumns ? resolvers.sheetColumns
 								: !wholeLetters && wholeAggregates.includes(name) && resolvers.sheetRows ? (...range) => resolvers.sheetRows(...range, ...wantOf(name)) : resolvers.sheetRange);
 							const placed = placeFunctions.includes(name) && (wholeLetters ? resolvers.sheetColumns : resolvers.sheetRows);
-							const values = placed ? { at: (want) => placed(token.sheet, token.start, token.end, want), cells: () => read(token.sheet, token.start, token.end) } : read(token.sheet, token.start, token.end);
+							let values = placed ? { at: (want) => placed(token.sheet, token.start, token.end, want), cells: () => read(token.sheet, token.start, token.end) } : read(token.sheet, token.start, token.end);
+							if (looked && isWhole(values)) values = { ...values, sheetName: token.sheet };
 							// Whole columns (Quotas!A:B) name no rows; their width comes from the letters.
 							const columnOf = (reference) => (/\d/.test(reference) ? parseCellReference(reference).column : parseCellReference(`${reference}1`).column);
 							if ((lookupFunctions.includes(name) || name === "SUMPRODUCT") && Array.isArray(values)) values.width = Math.abs(columnOf(token.end) - columnOf(token.start)) + 1;
@@ -1331,11 +1481,16 @@ function formatISODate(year, month, day) {
 						if (lookupFunctions.includes(name) && Array.isArray(args.at(-1)) && at("&")) args.push(joinedRanges(args.pop()));
 						if (!at(",")) break;
 						consume("punctuation", ",");
+						if (name === "INDEX" && args.length === 1) matchAt = position;
 					}
 				}
 				consume("punctuation", ")");
+				if (unique) {
+					if (args.length !== 1) refuse(resolvers, "gives UNIQUE more than one range; COUNTA(UNIQUE(range)) counts the different values of one range.");
+					consume("punctuation", ")");
+				}
 				if (conditionalFunctions.includes(name)) return conditionalAggregate(name, args, resolvers);
-				if (lookupFunctions.includes(name)) return lookupFunction(name, args, resolvers);
+				if (lookupFunctions.includes(name)) return lookupFunction(name, args, resolvers, startedAt === matchAt && (at(",") || at(")")));
 				if (placeFunctions.includes(name) && args.some(waiting)) return placeFunction(name, args, resolvers);
 				if (wholeAggregates.includes(name) && args.some(isWhole)) return wholeSheetAggregate(name, args, resolvers);
 				return formulaFunction(name, args);

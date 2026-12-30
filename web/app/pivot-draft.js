@@ -4,6 +4,7 @@
 // them live in pivot-panel.js and pivot-grid.js.
 
 import { bannerPart } from "./pivot-banner.js";
+import { largestLeafLimit, leafCap, leafLimitChoices, maximumLeafCells } from "./pivot-limits.js";
 import { dimensionLabel, isCalendarBucket, pivotFieldUsable, splitDimension, timeRuleNames } from "./field-keys.js";
 import { decimalsOf, inDollars, presetCodes, withDecimals } from "./number-format-code.js";
 import { describeFilter, filterNeedsValue, filterUsesRangeInput, rollingProblem } from "./filter-model.js";
@@ -12,22 +13,12 @@ import { narrowedText } from "./pivot-scope.js";
 import { keptPeriodsText } from "./latest-periods.js";
 import { dataEndsText, dataRangeText, latestWholeText } from "./partial-periods.js";
 
+export { largestLeafLimit, leafCap, leafLimitChoices, maximumLeafCells };
+
 export const maximumPivotRows = 4;
 export const maximumPivotColumns = 3;
 export const maximumPivotFields = 6;
 export const maximumPivotMeasures = 8;
-export const maximumLeafCells = 500;
-// The cell limit a person may choose: how many leaf cells Snowflake returns
-// (totals are always exact). Only a non-default choice is stored.
-export const leafLimitChoices = [500, 1000, 2000, 5000, 10_000, 25_000, 100_000];
-// Past 25,000 cells the values in each count too, so what is read and drawn
-// stays bounded: 100,000 cells of one or two values, as the server allows
-// (PivotLeafLimit in internal/model/aggregates.go).
-const cellsAnyValues = 25_000;
-const valuesRead = 200_000;
-export const largestLeafLimit = (pivot) => leafLimitChoices.findLast((limit) => limit <= cellsAnyValues || limit * Math.max(1, pivot?.measures?.length || 0) <= valuesRead);
-export const leafCap = (pivot) => (leafLimitChoices.includes(pivot?.leafLimit) ? Math.min(pivot.leafLimit, largestLeafLimit(pivot)) : maximumLeafCells);
-
 // widerLimit is the cell limit to offer for a pivot that was cut short: the
 // next one that holds all of it, when its size is known, or else the next one.
 // Null at the highest.
@@ -941,13 +932,21 @@ export function missingText(labels, formatNumber = String) {
 	return `; ${named.length > 1 ? `${named.slice(0, -1).join(", ")} and ${named.at(-1)}` : named[0]} not shown`;
 }
 
+// valuesLimitText says why a pivot stops below the highest limit there is:
+// its cells hold too many values to read as many. "" where they do not.
+export function valuesLimitText(pivot, formatNumber = String) {
+	const [largest, highest] = [largestLeafLimit(pivot), leafLimitChoices.at(-1)];
+	if (largest === highest) return "";
+	return `a pivot with ${pivot.measures.length} values reads at most ${formatNumber(largest)} cells, and one with one or two values ${formatNumber(highest)}: take a value away, or `;
+}
+
 // cutText says, for a pivot cut off at its cell limit, how many cells were
 // read, in the same words as the footer, and what a sort then covers: the
 // rows past the cut are not in it.
 function cutText(pivot, result, formatNumber, missing = []) {
 	if (!result.leaf?.truncated) return "";
 	const cap = leafCap(pivot);
-	const widen = cap < largestLeafLimit(pivot) ? "raise the cell limit in the Pivot panel" : "add a filter to narrow it";
+	const widen = cap < largestLeafLimit(pivot) ? "raise the cell limit in the Pivot panel" : `${valuesLimitText(pivot, formatNumber)}add a filter to narrow it`;
 	const column = activeColumnSort(pivot);
 	const rule = pivot?.rowRule;
 	const sorted = column ? `; the sort by ${column.label || "that column"} orders only the cells read`

@@ -112,3 +112,10 @@ test("a calculated column may use INDEX around TEXTSPLIT, and nowhere else", () 
 	assert.equal(formulaDiagnostic('=UPPER(index( textsplit([Campaign], "_"), 2))', "calculated", columns).state, "ready");
 	assert.match(formulaDiagnostic("=INDEX([Campaign], 2)", "calculated", columns).message, /INDEX at character 2 works only around TEXTSPLIT/);
 });
+
+test("UNIQUE is taken only where its values are counted", () => {
+	assert.equal(formulaDiagnostic("=COUNTA( unique(C:C))", "cell").state, "ready");
+	assert.equal(formulaDiagnostic("=COUNTUNIQUE(C:C)", "cell").state, "ready");
+	assert.match(formulaDiagnostic("=SUM(UNIQUE(C:C))", "cell").message, /UNIQUE at character 6 works only inside COUNTA/);
+	assert.equal(formulaDiagnostic("=COUNTUNIQUE([Net Sales])", "calculated", columns).state, "error");
+});

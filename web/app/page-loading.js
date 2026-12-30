@@ -34,6 +34,7 @@ import { calculatedColumnSpecs, sheetRangesSignature } from "./calculated-specs.
 import { forgetSheetCells, releaseSheetCells } from "./sheet-cells.js";
 import { forgetSheetTotals } from "./sheet-totals.js";
 import { forgetColumnTotals } from "./column-totals.js";
+import { keyboardInPanel } from "./panels.js";
 
 export function cursorForPage(pageIndex) {
 	return state.cursorHistory.get(pageIndex);
@@ -511,17 +512,22 @@ export function invalidateAsyncRequests() {
 // timer that counts its elapsed time.
 const loading = { active: false, startedAt: 0, cancel: null, timer: null, message: "" };
 
+// Formulas being worked out in Snowflake, shown while nothing else is loading:
+// the grid stays as it is and can be used meanwhile.
+const formulaWork = { active: false, startedAt: 0, cancel: null, timer: null, message: "" };
+
 function renderLoadingStatus() {
-	const view = loadingView(Date.now() - loading.startedAt, Boolean(state.page));
-	elements.loading.classList.toggle("hidden", !loading.active);
-	elements.loading.classList.toggle("quiet", loading.active && !view.visible);
+	const shown = loading.active || !formulaWork.active ? loading : formulaWork;
+	const view = loadingView(Date.now() - shown.startedAt, Boolean(state.page));
+	elements.loading.classList.toggle("hidden", !shown.active);
+	elements.loading.classList.toggle("quiet", shown.active && !view.visible);
 	elements.loading.classList.toggle("covering", view.covering);
 	// Written only when it changes, so a screen reader hears it once, not on
 	// every tick of the timer.
-	const label = view.long ? `${loading.message.replace(/…$/, "")} · still running in Snowflake` : loading.message;
+	const label = view.long ? `${shown.message.replace(/ in Snowflake…$|…$/, "")} · still running in Snowflake` : shown.message;
 	if (elements.loadingLabel.textContent !== label) elements.loadingLabel.textContent = label;
 	if (elements.loadingElapsed.textContent !== view.elapsed) elements.loadingElapsed.textContent = view.elapsed;
-	elements.loadingCancel.hidden = !loading.cancel;
+	elements.loadingCancel.hidden = !shown.cancel;
 	// A message on screen makes way for the status, and comes back down after.
 	if (elements.toast?.classList?.contains?.("show")) placeToast();
 }
@@ -549,6 +555,21 @@ export function setLoading(active, message = "Querying warehouse…", cancel = n
 	} else renderConnectedTableHeader();
 }
 
+// setFormulaWork shows that formulas are being worked out ({ message, cancel }),
+// from when the first was asked, or with null that none is.
+export function setFormulaWork(work) {
+	if (!work && !formulaWork.active) return;
+	if (!elements.loading) return;
+	if (!work || !formulaWork.active) {
+		clearInterval(formulaWork.timer);
+		formulaWork.startedAt = Date.now();
+		formulaWork.timer = work ? setInterval(renderLoadingStatus, 500) : null;
+		formulaWork.timer?.unref?.();
+	}
+	Object.assign(formulaWork, { active: Boolean(work), message: work?.message || "", cancel: work?.cancel || null });
+	renderLoadingStatus();
+}
+
 // updateLoading changes the status's words while the same work goes on.
 export function updateLoading(message) {
 	if (!loading.active) return;
@@ -558,7 +579,11 @@ export function updateLoading(message) {
 
 // cancelLoading stops the work the status shows, if it can be stopped. It
 // returns whether there was something to stop.
-export function cancelLoading() {
+export function cancelLoading({ formulas = false } = {}) {
+	if (formulas && !loading.active && formulaWork.cancel) {
+		formulaWork.cancel();
+		return true;
+	}
 	if (!loading.active || !loading.cancel) return false;
 	const cancel = loading.cancel;
 	loading.cancel = null;
@@ -568,16 +593,20 @@ export function cancelLoading() {
 }
 
 // Cancel and Escape stop the work the status shows. Escape is caught before
-// the grid's own handling so it never also clears a selection; an open dialog
-// keeps Escape for itself.
+// the grid's own handling so it never also clears a selection; an open dialog,
+// or a panel with the keyboard in it, keeps Escape for itself.
 export function registerLoadingEvents() {
 	elements.loadingCancel.addEventListener("click", () => {
-		cancelLoading();
+		cancelLoading({ formulas: true });
 		elements.grid.focus({ preventScroll: true });
 	});
 	document.addEventListener("keydown", (event) => {
-		if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog:modal")) return;
-		if (cancelLoading()) {
+		if (event.key !== "Escape" || event.defaultPrevented || document.querySelector("dialog:modal") || keyboardInPanel()) return;
+		// Formulas are stopped from the grid alone: in a cell being typed in, or
+		// the formula bar, Escape leaves the edit.
+		const active = document.activeElement;
+		const onGrid = Boolean(elements.grid?.contains?.(active)) && !["INPUT", "TEXTAREA"].includes(active?.tagName) && !active?.isContentEditable;
+		if (cancelLoading({ formulas: onGrid })) {
 			event.preventDefault();
 			event.stopPropagation();
 		}

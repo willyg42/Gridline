@@ -335,7 +335,11 @@ export async function run(page, baseUrl) {
 		await typeFormula(9, 1, '=MAXIFS(F:F, C:C, "West") & "/" & MINIFS(F:F, C:C, "West")');
 		await page.eval("pressKey('Enter'); true");
 		await page.until("cellText(9, 1).replace(/,/g, '') === '3219/825'", "the largest and smallest West transactions", 20000);
-		for (const row of [7, 8, 9]) await page.eval(`(async () => { smokePick(${row}, 1); await wait(50); pressKey('Delete'); return true; })()`);
+		// INDEX with MATCH is the same lookup, and the regions are six.
+		await typeFormula(10, 1, '=INDEX(D:D, MATCH("ORD-1000000000", A:A, 0)) & "/" & COUNTUNIQUE(C:C) & "/" & COUNTA(UNIQUE(C:C))');
+		await page.eval("pressKey('Enter'); true");
+		await page.until("cellText(10, 1) === 'R7964/6/6'", "the restaurant by INDEX and MATCH, and the six regions", 20000);
+		for (const row of [7, 8, 9, 10]) await page.eval(`(async () => { smokePick(${row}, 1); await wait(50); pressKey('Delete'); return true; })()`);
 		for (const row of [2, 3, 4, 5, 6]) await page.eval(`(async () => { smokePick(${row}, 1); await wait(50); pressKey('Delete'); return true; })()`);
 		await page.until("cellText(2, 1) !== '2521134042822' && !/208,?065,?862/.test(cellText(3, 1)) && !/208,?065,?862/.test(cellText(5, 1))", "the cells cleared");
 	});
@@ -612,6 +616,56 @@ export async function run(page, baseUrl) {
 		await page.until(`${shown(0)} === ${JSON.stringify(before)}`, "the value again after a reload, its worksheet not opened");
 	});
 
+	await step("a total of a filtered worksheet offers every row, keeps it in the formula, and goes back", async () => {
+		await fresh(page, baseUrl);
+		await page.eval("(async () => { const { state } = await import('/app/state.js'); const { actions } = await import('/app/actions.js'); state.filters = [{ column: 'region', operator: 'equals', value: 'West' }]; actions.resetPaging('filtering'); return true; })()");
+		await page.until("(async () => { const { state } = await import('/app/state.js'); await wait(300); return !state.loading && dataRows().length > 5 && dataRows().every((row) => row.cells[3].textContent === 'West'); })()", "only the West rows");
+		await page.eval("$('addSheetButton').click(); true");
+		await page.until("!$('sourceSetup').hidden && !$('blankSheetButton').hidden", "the new worksheet's picker");
+		await page.eval("$('blankSheetButton').click(); true");
+		await page.until("$('sourceSetup').hidden && document.activeElement === $('gridWrap')", "the blank sheet");
+		await typeFormula(0, 0, "=COUNTA('Worksheet 1'!C:C)");
+		await page.eval("pressKey('Enter'); true");
+		await page.until("cellText(0, 0).replace(/,/g, '') === '208065862' && cell(0, 0).querySelector('.covers-part')", "the West rows, marked as part of the table", 20000);
+		await page.eval("smokePick(0, 0); true");
+		await page.until("/^Use every row/.test($('formulaError').textContent)", "every row offered beside the formula bar");
+		await page.eval("$('formulaError').querySelector('[data-every-row]').click(); true");
+		await page.until("cellText(0, 0).replace(/,/g, '') === '1248395172' && !cell(0, 0).querySelector('.covers-part')", "every row of the table, without the mark", 20000);
+		assert(await page.eval("$('formulaValue').value") === "=ALLROWS(COUNTA('Worksheet 1'!C:C))", "the formula says that it covers every row");
+		await page.until("/Every row of Worksheet 1, whatever its filters/.test($('formulaError').textContent)", "the formula bar to say so");
+		await page.eval("$('formulaError').querySelector('[data-every-row]').click(); true");
+		await page.until("cellText(0, 0).replace(/,/g, '') === '208065862' && $('formulaValue').value === \"=COUNTA('Worksheet 1'!C:C)\"", "the filter followed again", 20000);
+	});
+
+	await step("Escape in the grid stops the formulas being worked out, and Go on asks again", async () => {
+		await fresh(page, baseUrl);
+		await page.eval("$('addSheetButton').click(); true");
+		await page.until("!$('sourceSetup').hidden && !$('blankSheetButton').hidden", "the new worksheet's picker");
+		await page.eval("$('blankSheetButton').click(); true");
+		await page.until("$('sourceSetup').hidden && document.activeElement === $('gridWrap')", "the blank sheet");
+		// Totals hang until they are cancelled.
+		await page.eval(`(() => {
+			window.__realFetch = window.fetch;
+			window.__asked = 0;
+			window.fetch = (url, init) => {
+				if (!String(url).endsWith("/totals")) return window.__realFetch(url, init);
+				window.__asked += 1;
+				return new Promise((resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError"))));
+			};
+			return true;
+		})()`);
+		await typeFormula(0, 0, "=SUM('Worksheet 1'!E:E)");
+		await page.eval("pressKey('Enter'); true");
+		await page.until("/Working out formulas/.test($('loadingLabel').textContent) && !$('loadingState').classList.contains('quiet') && !$('loadingState').classList.contains('hidden') && !$('loadingCancel').hidden", "the status with its Cancel", 8000);
+		assert(await page.eval("window.__asked === 1 && !$('gridWrap').parentElement.classList.contains('is-loading')"), "the grid stays usable meanwhile");
+		await page.eval("$('gridWrap').focus(); pressKey('Escape'); true");
+		await page.until("cellText(0, 0) === '#STOPPED!' && $('loadingState').classList.contains('hidden')", "the cell to say it was stopped");
+		await page.eval("window.fetch = window.__realFetch; smokePick(0, 0); true");
+		await page.until("$('formulaError').querySelector('[data-go-on]')", "Go on beside the formula bar");
+		await page.eval("$('formulaError').querySelector('[data-go-on]').click(); true");
+		await page.until("/^\\$?[\\d,.]+$/.test(cellText(0, 0))", "the total", 20000);
+	});
+
 	// Real presses, moves and typing, so the browser's own focus rules apply.
 	const placeOf = (selector) => page.eval(`(() => { const box = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`);
 	const mouse = (type, at, more = {}) => page.send("Input.dispatchMouseEvent", { type, ...at, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: type === "mouseMoved" ? 0 : 1, ...more });
@@ -808,7 +862,7 @@ export async function run(page, baseUrl) {
 		await page.until(dollars, "currency again after a reload, the table not opened");
 	});
 
-	await step("a report of more than 50 totals over another worksheet's table asks for each once, and settles", async () => {
+	await step("a report of more than 50 totals over another worksheet's table asks for them together, once, and settles", async () => {
 		await fresh(page, baseUrl);
 		await page.eval("$('addSheetButton').click(); true");
 		await page.until("!$('sourceSetup').hidden && !$('blankSheetButton').hidden", "the new worksheet's picker");
@@ -828,8 +882,8 @@ export async function run(page, baseUrl) {
 		await page.until("window.smokeTotals.length > 0", "the totals to be asked for");
 		await page.until("Array.from({ length: 60 }, (_, at) => cellText(Math.floor(at / 10), at % 10)).filter((text) => /^\\$?[\\d,.]+$/.test(text)).length === 60", "all 60 totals", 60000);
 		await page.eval("wait(2000).then(() => true)");
-		const [asked, different] = JSON.parse(await page.eval("JSON.stringify([window.smokeTotals.length, new Set(window.smokeTotals).size])"));
-		assert(asked === 60 && different === 60, `${asked} requests for ${different} different questions`);
+		const asked = JSON.parse(await page.eval("JSON.stringify(window.smokeTotals.map((body) => JSON.parse(body).each?.length || 1))"));
+		assert(asked.length <= 2 && asked.reduce((sum, count) => sum + count, 0) === 60, `60 totals should go in one query or two, not ${asked.join(", ")}`);
 	});
 }
 

@@ -2,7 +2,6 @@ package model
 
 import (
 	"context"
-	"errors"
 	"time"
 )
 
@@ -18,9 +17,6 @@ type QuerySessionRecord struct {
 	ExpiresAt   time.Time
 	CancelledAt *time.Time
 }
-
-// ErrQuerySessionCapacity means the store holds as many sessions as it may.
-var ErrQuerySessionCapacity = errors.New("query session capacity reached; close an inactive worksheet or retry shortly")
 
 // QuerySessionRepository keeps query-session records. Get returns a record
 // whatever its owner (the caller checks); Cancel and Delete act only on the

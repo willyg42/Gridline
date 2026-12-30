@@ -18,7 +18,7 @@ import { closeFilterPanel, filterPanelOpener } from "./filters-panel.js";
 import { closeColumnStats } from "./column-stats.js";
 import { closeConditionalFormatPanel } from "./conditional-format.js";
 import { closeOtherPanels, escapeClosesList, pageBlocked } from "./panels.js";
-import { columnFormulaTyped, commitFormulaInput, commitFormulaToSelection, onUndoKeydown } from "./cell-edits.js";
+import { columnFormulaTyped, commitFormulaInput, commitFormulaToSelection, onUndoKeydown, setEveryRow } from "./cell-edits.js";
 import { moveSelection } from "./grid-events.js";
 import { closeFormulaAssistant, handleFormulaAssistantKey, overrideDiagnostic, renderFormulaAssistant } from "./formula-assistant.js";
 import { cycleWithF4, endPointing, leaveHeldFormula, pointWithArrow, returnToFormula } from "./pointing.js";
@@ -44,6 +44,8 @@ import { nameGrid } from "./grid-a11y.js";
 import { sheetStep } from "./sheet-tab-keys.js";
 import { updatePivotNow } from "./pivot-panel.js";
 import { isPivotActive } from "./worksheet-state.js";
+import { letFormulasGoOn } from "./formula-stop.js";
+import { goOnWithFormulas } from "./formula-work.js";
 
 let searchTimer;
 
@@ -306,6 +308,7 @@ export async function onRefreshClick({
 	goTo = (place) => goToReference(place, { recordHistory: false }),
 } = {}) {
 	const place = state.page?.rows.length ? current() : "";
+	if (!automatic) letFormulasGoOn();
 	const { others } = state.selection || {};
 	const kept = place && others ? { sheet: state.activeWorksheetId, others, selection: JSON.stringify([state.selection.mode, place]) } : null;
 	await reset();
@@ -472,6 +475,17 @@ export function registerToolbarEvents() {
 	elements.formula.addEventListener("keydown", onFormulaKeydown);
 	// "Ask again" on a #BLOCKED! cell enters its formula again, which asks again.
 	elements.formulaError?.addEventListener("click", (event) => {
+		const everyRow = event.target.closest?.("[data-every-row]");
+		if (everyRow) {
+			setEveryRow(everyRow.dataset.everyRow === "on");
+			elements.grid.focus({ preventScroll: true });
+			return;
+		}
+		if (event.target.closest?.("[data-go-on]")) {
+			goOnWithFormulas();
+			elements.grid.focus({ preventScroll: true });
+			return;
+		}
 		if (!event.target.closest?.("[data-ask-again]")) return;
 		state.formulaEditing = true;
 		if (commitFormulaInput() === false) return;

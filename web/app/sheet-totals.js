@@ -15,9 +15,12 @@ import { calculatedColumnSpecs } from "./calculated-specs.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
 import { overlayKeysOfColumn } from "./calculated-column-model.js";
 import { askWhenIdle, largeScanQuestionFor } from "./scan-guard.js";
+import { askingAhead, createQuestionQueue } from "./question-queue.js";
+import { lookupBatch, totalsBatch } from "./question-batches.js";
 import { describedSource, describeSource } from "./freshness.js";
 import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { sheetColumnsShown } from "./sheet-cells.js";
+import { mayNotAsk, stoppedError } from "./formula-stop.js";
 import { lookedUp, missingColumn, notSearched, sheetError } from "./sheet-errors.js";
 
 const settleMs = 150;
@@ -28,7 +31,7 @@ const lookupAction = "Looking values up in another worksheet";
 const sessions = new Map();
 const clients = new Map();
 const remembered = createAnswerCache();
-const pending = new Map();
+const queue = createQuestionQueue({ settleMs, maximumPending, rerender });
 const declined = new Set();
 let asking = false;
 
@@ -40,23 +43,25 @@ export function liveTable(worksheet) {
 	return { ...table, source: state.source, columnLayout: state.columnLayout, calculatedColumns: state.calculatedColumns, names: state.names, runtime: state };
 }
 
-// sheetClient reads one worksheet through a query session of its own.
-export function sheetClient(sheetId) {
-	if (!clients.has(sheetId)) {
-		clients.set(sheetId, createQuerySessionClient({
+// sheetClient reads one worksheet through a query session of its own, and every
+// row of its table, whatever it is filtered to, through another.
+export function sheetClient(sheetId, everyRow = false) {
+	const id = everyRow ? `${sheetId}\u001fevery row` : sheetId;
+	if (!clients.has(id)) {
+		clients.set(id, createQuerySessionClient({
 			// On that worksheet's own connection, as of its own time.
-			fetchImpl: (url, init) => observedFetch(scopedFetchFor(tableWorksheet(state.worksheets, sheetId)?.table || {}), url, init, () => readFrom(sheetId)),
-			getSession: () => sessions.get(sheetId) || null,
-			setSession: (session) => (session ? sessions.set(sheetId, session) : sessions.delete(sheetId)),
+			fetchImpl: (url, init) => observedFetch(scopedFetchFor(tableWorksheet(state.worksheets, sheetId)?.table || {}), url, init, () => readFrom(sheetId, everyRow)),
+			getSession: () => sessions.get(id) || null,
+			setSession: (session) => (session ? sessions.set(id, session) : sessions.delete(id)),
 			isCurrent: () => true,
 		}));
 	}
-	return clients.get(sheetId);
+	return clients.get(id);
 }
 
 // readFrom is what Query history needs to tell of a read of this worksheet's
 // table: its names and view, not those of the sheet whose formula asked.
-export function readFrom(sheetId) {
+export function readFrom(sheetId, everyRow = false) {
 	const found = tableWorksheet(state.worksheets, sheetId);
 	if (!found) return undefined;
 	const { worksheet, table } = found;
@@ -64,7 +69,7 @@ export function readFrom(sheetId) {
 	const label = labelIn(table, known);
 	const calculated = table.calculatedColumns || [];
 	const columns = [...new Map([...known, ...calculated].map((column) => [column.key, { key: column.key, label: label(column.key), type: column.type }])).values()];
-	const { sort, direction, thenBy, search, searchColumns, filters, unique } = sheetQuery(table, state.worksheets);
+	const { sort, direction, thenBy, search, searchColumns, filters, unique } = sheetQuery(table, state.worksheets, everyRow);
 	return { sheet: worksheet.name, source: table.source, connection: table.connection || "", columns, calculated: calculated.map(({ key, dependencies }) => ({ key, dependencies })), layout: { hidden: table.columnLayout?.hidden, restricted: table.columnLayout?.restricted }, view: { sort, direction, thenBy, search, searchColumns, filters, unique } };
 }
 
@@ -86,9 +91,11 @@ export const labelIn = (table, read = []) => (key) => [...(table.runtime?.page?.
 const columnIndex = (letters) => [...String(letters).replaceAll("$", "").toUpperCase()].reduce((index, letter) => index * 26 + letter.charCodeAt(0) - 64, 0) - 1;
 
 // sheetQuery is the structured query a worksheet's table shows (never SQL):
-// its source, sort, search and filters, and the columns it shows.
-export function sheetQuery(table, worksheets) {
-	const view = table.runtime || table.view || {};
+// its source, sort, search and filters, and the columns it shows. `everyRow`
+// leaves out what narrows its rows.
+export function sheetQuery(table, worksheets, everyRow = false) {
+	const shown = table.runtime || table.view || {};
+	const view = everyRow ? { ...shown, search: "", searchColumns: [], filters: [], unique: false } : shown;
 	return {
 		source: table.source,
 		pageSize: view.pageSize || 100,
@@ -127,18 +134,20 @@ export function typedOnSheet(sheetId, letters) {
 // has worked it out. While it is being asked it throws #BUSY!, and #BLOCKED!
 // when reading that whole table was declined. `rows` ({ from, to }) totals
 // only those rows, in that worksheet's order, and `through` the last of
-// several columns totalled together. `want` is as in wholeColumnTotals.
-export function otherSheetConditional({ sheet, conditions, sum, through = sum, rows = null, want = null }) {
+// several columns totalled together. `want` is as in wholeColumnTotals, and
+// `everyRow` leaves that worksheet's search and filters out of it (every-row.js).
+export function otherSheetConditional({ sheet, conditions, sum, through = sum, rows = null, want = null, everyRow = false }) {
 	const { worksheet, table, keys, keyOf, calculated, warehouse } = columnsOf(sheet, "totals a column");
 	const when = conditions.map((condition) => ({ column: keyOf(condition.column), criterion: condition.criterion }));
 	const sumKey = keyOf(sum);
 	const sums = keys.slice(keys.indexOf(sumKey), keys.indexOf(keyOf(through)) + 1);
 	if (!warehouse && [...sums, ...when.map((condition) => condition.column)].some((key) => calculated.has(key))) throw new Error("#VALUE!");
 	if (isPlace(want) && sums.length > 1) throw oneColumnAtATime();
-	const query = sheetQuery(table, state.worksheets);
+	const query = sheetQuery(table, state.worksheets, everyRow);
 	// The order of the rows changes no total of all of them, so sorting that
 	// worksheet asks nothing again; only a stretch of rows depends on it.
-	const key = JSON.stringify([sheet, table.connection || "", table.asOf || "", rows ? query : unordered(query), when, sums, rows, want]);
+	const asked = [sheet, table.connection || "", table.asOf || "", rows ? query : unordered(query)];
+	const key = JSON.stringify([...asked, when, sums, rows, want]);
 	const known = remembered.get(key);
 	if (known?.status === "ready") return known.totals;
 	if (known?.status === "failed") throw sheetError("#VALUE!", { summary: `got no total from ${worksheet.name}: ${String(known.error).replace(/[.!?]$/, "")}.`, detail: "Press F2 then Enter to ask again." });
@@ -148,23 +157,25 @@ export function otherSheetConditional({ sheet, conditions, sum, through = sum, r
 	}
 	// Rows of a table in no order are read down to the last of them, no further.
 	const inOrder = query.sort || query.thenBy.length || query.search || query.filters.length || query.unique;
-	const facts = rows && !inOrder ? { ...scanFacts(table), rows: rows.to } : scanFacts(table);
-	return askOnce(key, worksheet, facts, action, (client, signal) => client.totals(query, sums, signal, 0, rows ? null : when, rows, want));
+	const facts = rows && !inOrder ? { ...scanFacts(table), rows: rows.to } : scanFacts(table, everyRow);
+	return askOnce(key, worksheet, facts, action, (client, signal) => client.totals(query, sums, signal, 0, rows ? null : when, rows, want),
+		{ everyRow, batch: when.length && !rows && !want ? totalsBatch(() => JSON.stringify([asked, sums]), when, (each, signal) => sheetClient(sheet, everyRow).totals(query, sums, signal, 0, null, null, { each })) : null });
 }
 
 // otherSheetLookup answers XLOOKUP and VLOOKUP over whole columns of another
 // worksheet: { found, values } of the first row, in that worksheet's order and
 // among the rows it shows, whose column equals the value.
-export function otherSheetLookup({ sheet, column, value, returns }) {
+export function otherSheetLookup({ sheet, column, value, returns, everyRow = false }) {
 	const { worksheet, table, keyOf, calculated, warehouse } = columnsOf(sheet, "looks a value up in a column");
 	const question = { column: keyOf(column), value: lookedUp(value), returns: returns.map(keyOf) };
 	if (!warehouse && [question.column, ...question.returns].some((key) => calculated.has(key))) throw notSearched("that table's calculated columns are worked out for its loaded rows only", worksheet.name);
-	const query = sheetQuery(table, state.worksheets);
+	const query = sheetQuery(table, state.worksheets, everyRow);
 	const key = JSON.stringify(["lookup", sheet, table.connection || "", table.asOf || "", query, question]);
 	const known = remembered.get(key);
 	if (known?.status === "ready") return known.totals;
 	if (known) throw notSearched(known.reason || known.error, worksheet.name);
-	return askOnce(key, worksheet, scanFacts(table), lookupAction, (client, signal) => client.lookup(query, question, signal, 0));
+	return askOnce(key, worksheet, scanFacts(table, everyRow), lookupAction, (client, signal) => client.lookup(query, question, signal, 0),
+		{ everyRow, batch: lookupBatch(() => JSON.stringify([sheet, table.connection || "", table.asOf || "", query]), question, (batch, signal) => sheetClient(sheet, everyRow).lookup(query, batch, signal, 0)) });
 }
 
 // unordered is a worksheet's query as far as a total of all its rows depends
@@ -194,35 +205,45 @@ function columnsOf(sheet, reads) {
 // askOnce asks Snowflake a question of another worksheet unless it is being
 // asked, after the large-table question when that is due. It always throws:
 // #BUSY! until the answer is remembered, or #BLOCKED! when it was declined.
-function askOnce(key, worksheet, facts, what, run) {
+function askOnce(key, worksheet, facts, what, run, { batch = null, everyRow = false } = {}) {
+	if (mayNotAsk()) throw stoppedError();
 	if (declined.has(facts.source)) throw new Error("#BLOCKED!");
-	const question = sheetScanQuestion(facts, what, rerender);
-	if (question === "waiting") throw new Error("#BUSY!");
-	if (question) {
+	const scan = sheetScanQuestion(facts, what, rerender);
+	if (scan === "waiting") throw new Error("#BUSY!");
+	if (scan) {
 		if (!asking) {
 			asking = true;
-			queueMicrotask(() => askWhenIdle(question)
+			queueMicrotask(() => askWhenIdle(scan)
 				.then((agreed) => { if (!agreed) declined.add(facts.source); })
 				.finally(() => { asking = false; rerender(); }));
 		}
 		throw new Error("#BUSY!");
 	}
 	if (remembered.isFull()) throw sheetError("#VALUE!", { summary: `asks nothing more of ${worksheet.name}: ${tooManyAnswers}.`, detail: "A pivot answers many totals in one query. Or keep fewer of these formulas on one sheet." });
-	if (!pending.has(key) && pending.size < maximumPending) ask(key, worksheet.id, run);
+	if (!queue.has(key)) {
+		const question = {
+			batch,
+			ask: (signal) => run(sheetClient(worksheet.id, everyRow), signal),
+			answered: (totals) => remembered.set(key, totals && !totals.unavailable ? { status: "ready", totals } : { status: "unsupported", reason: totals?.reason || "" }),
+			failed: (error) => remembered.set(key, { status: "failed", error: error.message }),
+		};
+		if (!queue.join(key, question) && !askingAhead() && !queue.isFull()) queue.ask(key, question);
+	}
 	throw new Error("#BUSY!");
 }
 
-// isPlace says whether what is wanted of the numbers is one of them by its
-// place (a median, the 3rd largest), which columns together do not add up to.
-export const isPlace = (want) => typeof want === "number" || Boolean(want?.nth);
+// isPlace says whether what is wanted of a column is one of its numbers by its
+// place (a median, the 3rd largest) or how many of its values are different:
+// columns together do not add up to it, and the loaded rows do not stand for it.
+export const isPlace = (want) => typeof want === "number" || Boolean(want?.nth || want?.distinct);
 
 // oneColumnAtATime is why a long range of several columns has no median: each
 // column's is worked out by itself, and they do not add up.
-export const oneColumnAtATime = () => sheetError("#VALUE!", { summary: "takes the median, a percentile or the largest or smallest of one column at a time where it reads more rows than are loaded.", detail: "Work each column out in a cell of its own." });
+export const oneColumnAtATime = () => sheetError("#VALUE!", { summary: "takes the median, a percentile, the largest or smallest, or the count of different values of one column at a time where it reads more rows than are loaded.", detail: "Work each column out in a cell of its own." });
 
 // scanFacts is what the large-table question needs to know of another sheet.
-export function scanFacts(table) {
-	const view = table.runtime || table.view || {};
+export function scanFacts(table, everyRow = false) {
+	const view = everyRow ? {} : table.runtime || table.view || {};
 	return {
 		source: table.source,
 		rows: table.runtime?.exactCount ?? table.runtime?.page?.approximateRows ?? null,
@@ -244,21 +265,6 @@ export function sheetScanQuestion(facts, what, again) {
 	return "waiting";
 }
 
-function ask(key, sheetId, run) {
-	const controller = new AbortController();
-	const timer = setTimeout(() => {
-		run(sheetClient(sheetId), controller.signal)
-			.then((totals) => remembered.set(key, totals && !totals.unavailable ? { status: "ready", totals } : { status: "unsupported", reason: totals?.reason || "" }))
-			.catch((error) => { if (error.name !== "AbortError") remembered.set(key, { status: "failed", error: error.message }); })
-			.finally(() => {
-				if (!pending.has(key)) return;
-				pending.delete(key);
-				rerender();
-			});
-	}, settleMs);
-	pending.set(key, { cancel: () => { clearTimeout(timer); controller.abort(); pending.delete(key); } });
-}
-
 function rerender() {
 	state.formulaValueCache?.clear();
 	actions.renderVirtualRows?.(true);
@@ -276,7 +282,7 @@ export function allowSheetScanQuestion() {
 // forgetSheetTotals drops what is known and the sessions asked through, when
 // the connection changes and for tests.
 export function forgetSheetTotals() {
-	for (const request of [...pending.values()]) request.cancel();
+	queue.cancelAll();
 	remembered.clear();
 	declined.clear();
 	sessions.clear();

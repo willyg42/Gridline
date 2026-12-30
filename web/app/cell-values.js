@@ -7,8 +7,9 @@ import {
 } from "./globals.js";
 import { findName, relabelName } from "./defined-names.js";
 import { blankSheetTable, findWorksheet, isPivotWorksheet, sheetReader } from "./sheet-references.js";
-import { isPlace, oneColumnAtATime, otherSheetConditional, otherSheetLookup, typedOnSheet, liveTable, labelIn } from "./sheet-totals.js";
-import { isErrorValue, noting, sheetColumnKeys, tableCells } from "./sheet-cells.js";
+import { everyRowResolvers } from "./every-row.js";
+import { isPlace, oneColumnAtATime, otherSheetConditional, otherSheetLookup, typedOnSheet, liveTable, labelIn, tableWorksheet } from "./sheet-totals.js";
+import { addNotes, isErrorValue, noting, sheetColumnKeys, tableCells } from "./sheet-cells.js";
 import { lookedUp, missingSheet, notSearched, sheetError, withReasons } from "./sheet-errors.js";
 import { formulaProblem } from "./error-hints.js";
 import { describedSource } from "./freshness.js";
@@ -17,8 +18,9 @@ import { columnKeysFor, indexToLetters, relabelFormula, relabelSheetColumns, she
 import { noteText } from "./cell-notes-model.js";
 import { restrictedReached, sharedRestrictions } from "./restricted-columns.js";
 import { overlayKeysOfColumn } from "./calculated-column-model.js";
+import { dropDependents, dropElsewhere } from "./formula-cache.js";
 import { coverageText, typedCountText } from "./column-totals-model.js";
-import { isBlankSheetSource } from "./blank-sheet-model.js";
+import { isBlankSheetSource, placeOf } from "./blank-sheet-model.js";
 
 // The column keys on screen, in order, which formula letters stand for. A
 // pivot shows its own columns, and its formulas are left as they are.
@@ -96,6 +98,8 @@ import { editScopeHash as scopeHash, isCalculatedColumnKey, isPlaceId, queryScop
 import { coordinatesForBinding as bindingCoordinates, localCoordinates, normalizeReference, referenceCoordinates, resolveRange, resolveReference } from "./formula-refs.js";
 import { calculatedColumnDefinition } from "./calculated-columns.js";
 import { wholeColumnLookup, wholeColumnTotals } from "./column-totals.js";
+import { stoppedError, whileWorkingOut } from "./formula-stop.js";
+import { askingAhead, queueHooks } from "./question-queue.js";
 import { totalsColumns } from "./column-totals-model.js";
 
 export function formulaCellKey(row, column) {
@@ -339,14 +343,106 @@ export function getCellValue(row, column, stack = new Set()) {
 		return getCalculatedColumnValue(row, columnKey, stack);
 	}
 	if (!formula) return state.page.rows[row][state.page.columns[column].key];
-	if (stack.size === 0 && state.formulaValueCache.has(key)) return state.formulaValueCache.get(key);
-	if (stack.has(key)) return "#CYCLE!";
+	const kept = state.formulaValueCache.get(key);
+	if (kept && (stack.size === 0 || kept.clean)) {
+		noteRead(kept);
+		return kept.value;
+	}
+	if (stack.has(key)) {
+		cyclesMet += 1;
+		return "#CYCLE!";
+	}
+	if (held?.busy?.has(key)) return "#BUSY!";
 	stack.add(key);
-	const result = evaluateFormula(formula, stack);
-	stack.delete(key);
+	const frame = { at: { row, column }, reads: [], elsewhere: /\bTODAY\s*\(/i.test(formula.expression), notes: [], clean: true };
+	const [outer, cyclesBefore] = [reading, cyclesMet];
+	reading = frame;
+	let result;
+	try {
+		result = evaluateFormula(formula, stack);
+	} finally {
+		reading = outer;
+		stack.delete(key);
+	}
+	frame.clean = cyclesMet === cyclesBefore;
+	noteRead(frame);
 	// A whole-column answer still on its way is not kept: the cell asks again when it arrives.
-	if (stack.size === 0 && result !== "#BUSY!") state.formulaValueCache.set(key, result);
+	if (result === "#BUSY!") {
+		if (held) (held.busy ||= new Set()).add(key);
+		if (stack.size === 0 && !askingAhead()) waiting.set(column, row);
+	} else if (stack.size === 0 || frame.clean) state.formulaValueCache.set(key, { ...frame, value: result });
 	return result;
+}
+
+// The last cell of each column that waits for Snowflake's answer.
+const waiting = new Map();
+
+// askAheadFrom works out the formulas filled down from the ones that wait,
+// loaded but off screen, so that their questions go in the same request while
+// it has room (see question-queue.js). It stops at a formula of another shape,
+// and after a moment, as it runs between two drawings.
+queueHooks.askAhead = (room) => {
+	const cells = [...waiting];
+	waiting.clear();
+	const until = Date.now() + queueHooks.aheadMs;
+	const shape = (row, column) => formulaForCell(row, column)?.expression.replace(/\d+/g, "");
+	holdingRows(() => {
+		for (const [column, start] of cells) {
+			if (!state.page?.columns[column] || start >= state.page.rows.length) continue;
+			const filled = shape(start, column);
+			for (const step of filled ? [1, -1] : []) {
+				for (let row = start + step; row >= 0 && row < state.page.rows.length && room() && Date.now() < until && shape(row, column) === filled; row += step) getCellValue(row, column);
+			}
+		}
+	});
+};
+
+// What the formula being worked out has read so far (see formula-cache.js),
+// and how many cycles any has met: a value that met one depends on where the
+// working out began, so it is not kept for other formulas.
+let reading = null;
+let cyclesMet = 0;
+
+// noteRead tells the formula being worked out that it read a value kept, or
+// just worked out, by another.
+function noteRead(entry) {
+	if (!reading) return;
+	if (entry.elsewhere) reading.elsewhere = true;
+	if (!entry.notes.length) return;
+	reading.notes.push(...entry.notes);
+	addNotes(entry.notes);
+}
+
+// readElsewhere marks it as reading more than this sheet's cells.
+function readElsewhere() {
+	if (reading) reading.elsewhere = true;
+}
+
+// cellsEdited forgets what formulas worked out from cells that were edited. On
+// a blank sheet nothing else can have changed, so the rest is kept.
+export function cellsEdited(keys) {
+	const cache = state.formulaValueCache;
+	if (!cache?.size) return;
+	const cells = sameSheet() ? keys.map(placeOf) : [null];
+	if (cells.includes(null)) cache.clear();
+	else dropDependents(cache, cells.map((place) => ({ row: place.row - 1, column: place.column })));
+}
+
+// The sheet the values kept were worked out on.
+let keptOf = [];
+function sameSheet() {
+	const now = [state.formulaValueCache, state.page, state.values, state.formulas, state.names, state.worksheets];
+	const same = isBlankSheetSource(state.source) && now.every((part, index) => part === keptOf[index]);
+	keptOf = now;
+	return same;
+}
+
+// renewFormulaValues is for a sheet drawn again: a table's rows, columns or
+// view may be others, so everything is worked out again. A blank sheet keeps
+// what only its own cells decide, as each edit has said which changed.
+export function renewFormulaValues() {
+	if (sameSheet()) dropElsewhere(state.formulaValueCache);
+	else state.formulaValueCache.clear();
 }
 
 function compiledCalculatedColumn(column) {
@@ -365,7 +461,7 @@ function getCalculatedColumnValue(row, columnKey, stack = new Set()) {
 	const definition = calculatedColumnDefinition(columnKey);
 	if (!definition) return "#REF!";
 	const key = `${rowIdentity(row)}\u001f${columnKey}`;
-	if (stack.size === 0 && state.formulaValueCache.has(key)) return state.formulaValueCache.get(key);
+	if (stack.size === 0 && state.formulaValueCache.has(key)) return state.formulaValueCache.get(key).value;
 	if (stack.has(key)) return "#CYCLE!";
 	stack.add(key);
 	let result;
@@ -381,7 +477,7 @@ function getCalculatedColumnValue(row, columnKey, stack = new Set()) {
 		result = error.message?.startsWith("#") ? error.message : "#FORMULA!";
 	}
 	stack.delete(key);
-	if (stack.size === 0) state.formulaValueCache.set(key, result);
+	if (stack.size === 0) state.formulaValueCache.set(key, { value: result, reads: [], elsewhere: true, notes: [], clean: true });
 	return result;
 }
 
@@ -455,20 +551,34 @@ function formulaRecord(expression) {
 		if (tokens[index + 1]?.value !== ":" || tokens[index + 2]?.type !== "cell") continue;
 		const endReference = normalizeReference(tokens[index + 2].value);
 		try {
-			const start = localFormulaCoordinates(reference);
-			const end = localFormulaCoordinates(endReference);
-			const cells = [];
-			for (let row = Math.min(start.row, end.row); row <= Math.max(start.row, end.row); row += 1) {
-				for (let column = Math.min(start.column, end.column); column <= Math.max(start.column, end.column); column += 1) {
-					cells.push({ rowId: rowIdentity(row), columnKey: state.page.columns[column].key });
-				}
-			}
-			ranges[`${reference}:${endReference}`] = cells;
+			// A blank sheet's rows never move, so its ranges are where they say. Listing
+			// their cells would make a sheet of lookups too large to keep.
+			if (!isBlankSheetSource(state.source)) ranges[`${reference}:${endReference}`] = rangeBindings(reference, endReference);
 		} catch { /* evaluator will return #REF! */ }
 	}
 	const keys = screenColumnKeys();
 	const sheetColumns = sheetColumnKeysFor(expression, sheetColumnKeys);
 	return { expression, bindings, ranges, ...(keys ? { columns: columnKeysFor(expression, keys) } : {}), ...(Object.keys(sheetColumns).length ? { sheetColumns } : {}) };
+}
+
+// The cells of ranges typed on the rows on screen, one list for all the
+// formulas that name the same range.
+let boundRanges = { page: null, scope: "", lists: new Map() };
+
+function rangeBindings(reference, endReference) {
+	const [start, end] = [reference, endReference].map(localFormulaCoordinates);
+	if (boundRanges.page !== state.page || boundRanges.scope !== editScopeHash()) boundRanges = { page: state.page, scope: editScopeHash(), lists: new Map() };
+	const key = `${reference}:${endReference}`;
+	const known = boundRanges.lists.get(key);
+	if (known) return known;
+	const cells = [];
+	for (let row = Math.min(start.row, end.row); row <= Math.max(start.row, end.row); row += 1) {
+		for (let column = Math.min(start.column, end.column); column <= Math.max(start.column, end.column); column += 1) {
+			cells.push({ rowId: rowIdentity(row), columnKey: state.page.columns[column].key });
+		}
+	}
+	boundRanges.lists.set(key, cells);
+	return cells;
 }
 
 // nameReference is what a defined name of this worksheet stands for, or null.
@@ -487,6 +597,7 @@ const cellSheetReader = () => sheetReader(state.worksheets, { pivotValues: (work
 // readSheet reads another sheet through `read`; an error there is this
 // formula's error, and a sheet the workbook does not have is said to be missing.
 function readSheet(name, read) {
+	readElsewhere();
 	if (!findWorksheet(state.worksheets, name)) throw missingSheet(name);
 	const value = read(cellSheetReader());
 	if (isErrorValue(value)) throw new Error(value);
@@ -543,27 +654,29 @@ export function typedTotalNote(formula) {
 }
 
 // The sheets whose whole columns each formula read, with how many of their
-// rows that came to (null when not known).
+// rows that came to (null when not known), or that they were every row of a
+// table inside ALLROWS.
 const coveredSheets = new WeakMap();
 
 function noteCovered(formula, sheet, rows, loadedOnly = false, typed = 0) {
-	coveredSheets.get(formula)?.set(sheet, { rows: Number.isFinite(rows) ? rows : null, loadedOnly, typed: Math.max(typed, coveredSheets.get(formula).get(sheet)?.typed || 0) });
+	coveredSheets.get(formula)?.set(sheet, { sheet, rows: Number.isFinite(rows) ? rows : null, loadedOnly, typed: Math.max(typed, coveredSheets.get(formula).get(sheet)?.typed || 0) });
 }
 
 // coveredNote says which rows a formula's whole columns cover, a line for each
 // sheet whose view leaves some out: "42 of 78 rows: filtered on Worksheet 2".
 export function coveredNote(formula) {
-	return [...(coveredSheets.get(formula) || [])].map(([sheet, covered]) => [
+	return [...(coveredSheets.get(formula) || [])].map(([, { sheet, ...covered }]) => [
 		coveredSheetNote(sheet, covered),
 		covered.typed ? `Reads ${typedCountText(covered.typed)} on ${(sheet && state.worksheets.find((each) => each.id === sheet)?.name) || "this sheet"}` : "",
 	].filter(Boolean).join("\n")).filter(Boolean).join("\n");
 }
 
-function coveredSheetNote(sheet, { rows, loadedOnly }) {
+function coveredSheetNote(sheet, { rows, loadedOnly, everyRow }) {
 	const worksheet = sheet ? state.worksheets.find((each) => each.id === sheet) : null;
 	const table = worksheet ? liveTable(worksheet) : null;
 	if (sheet && !table) return "";
 	const view = sheet ? table.runtime || table.view || {} : state;
+	if (everyRow) return narrowed(view) ? `Every row of ${worksheet?.name || "this sheet"}, whatever its filters` : "";
 	return coverageText({
 		rows, loadedOnly, total: view.exactCount ?? null, approximate: view.page?.approximateRows ?? (table ? describedSource(table.source, table.connection || "")?.approximateRows : null) ?? null,
 		filtered: Boolean(view.filters?.length), searched: Boolean(view.search), unique: view.unique === true, sheet: worksheet?.name || "this sheet",
@@ -573,7 +686,17 @@ function coveredSheetNote(sheet, { rows, loadedOnly }) {
 // coveredElsewhere says whether a formula's whole columns are of another
 // worksheet whose filter, search or unique rows leave some out: its cell is
 // marked, as nothing else on its own sheet shows it.
-export const coveredElsewhere = (formula) => [...(coveredSheets.get(formula) || [])].some(([sheet, covered]) => sheet && coveredSheetNote(sheet, covered));
+export const coveredElsewhere = (formula) => [...(coveredSheets.get(formula) || [])].some(([, { sheet, ...covered }]) => sheet && !covered.everyRow && coveredSheetNote(sheet, covered));
+
+const narrowed = (view) => Boolean(view.search || view.filters?.length || view.unique);
+
+// leavesRowsOut says whether a filter, search or unique rows, on this
+// worksheet or another, leave rows out of the whole columns a formula reads,
+// which ALLROWS would take in.
+export const leavesRowsOut = (formula) => [...(coveredSheets.get(formula)?.values() || [])].some(({ sheet, everyRow }) => {
+	const table = sheet ? tableWorksheet(state.worksheets, sheet)?.table : null;
+	return !everyRow && (sheet ? Boolean(table) && narrowed(table.runtime || table.view || {}) : !isBlankSheetSource(state.source) && narrowed(state));
+});
 
 // formulaBarNote is what is said beside the formula bar of a formula that has
 // a value: the rows it covers, typed values that are not in it or, in a total
@@ -670,11 +793,18 @@ function workedOut(formula, stack = new Set()) {
 			noteCovered(formula, "", want?.nth && answer.totals ? null : answer.totals ? answer.totals.rows : state.page.rows.length, !answer.totals && partial());
 			return answer;
 		},
+		everyRow: (set) => everyRowResolvers(set, state.activeWorksheetId, (id, letters) => {
+			const sheet = id === state.activeWorksheetId ? "" : id;
+			if (sheet) readElsewhere();
+			for (const column of new Set(letters)) noteTotalled(formula, column, column, true, sheet);
+			coveredSheets.get(formula)?.set(`${sheet}\u001fevery row`, { sheet, everyRow: true });
+		}),
 		approximate: () => { approximate = true; },
 		refused: (why) => { throw sheetError("#VALUE!", why); },
 		conditional: (question) => {
 			const letters = new Set([...question.conditions.map((condition) => condition.column), question.sum]);
 			const elsewhere = question.sheet && question.sheet !== state.activeWorksheetId ? question.sheet : "";
+			if (elsewhere) readElsewhere();
 			if (elsewhere) for (const column of letters) noteTotalled(formula, column, column, true, elsewhere);
 			const answer = resolveConditionalColumns(question, stack, formula);
 			if (!elsewhere) for (const column of letters) noteTotalled(formula, column, column, !answer.cells);
@@ -686,6 +816,7 @@ function workedOut(formula, stack = new Set()) {
 			const elsewhere = question.sheet && question.sheet !== state.activeWorksheetId ? question.sheet : "";
 			// Only the rows its worksheet shows are searched.
 			if (elsewhere) {
+				readElsewhere();
 				noteCovered(formula, elsewhere, null);
 				for (const column of [question.column, ...question.returns]) noteTotalled(formula, column, column, true, elsewhere);
 			}
@@ -714,9 +845,13 @@ function workedOut(formula, stack = new Set()) {
 			return readSheet(sheet, (reader) => reader.lookupColumns(sheet, start, end, stack));
 		},
 		sheetRows: (sheet, start, end, want) => (loadedHere(sheet, start, end) ? resolveFormulaRange(start, end, stack, formula) : sheetRowsTotal(formula, sheet, start, end, stack, want)),
-		pivotData: (sheet, valueName, pairs) => cellSheetReader().pivotData(sheet, valueName, pairs),
+		pivotData: (sheet, valueName, pairs) => {
+			readElsewhere();
+			return cellSheetReader().pivotData(sheet, valueName, pairs);
+		},
 	});
-	const { result, notes } = noting(() => evaluateFormulaExpression(formula.expression, resolvers));
+	const { result, notes } = noting(() => whileWorkingOut(formula.expression, () => evaluateFormulaExpression(formula.expression, resolvers)));
+	if (reading) reading.notes = notes;
 	sheetNotes.set(formula, { result, reason: reason(result), notes: approximate ? [estimateNote, ...notes] : notes, approximate });
 	return result;
 }
@@ -762,10 +897,17 @@ function resolveLookupColumns({ column, value, returns }, stack, formula) {
 	// A number is looked for as a number, as the loaded cells compare it.
 	const question = { column: page.columns[indexes[0]].key, value: lookedUp(value), returns: indexes.slice(1).map((index) => page.columns[index].key) };
 	const whole = wholeColumnLookup(question, () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); });
-	if (whole?.status === "loading") throw new Error("#BUSY!");
-	if (whole?.status === "blocked") throw new Error("#BLOCKED!");
+	unanswered(whole);
 	if (whole?.status === "ready") return whole.totals;
 	throw notSearched(whole?.reason || whole?.error);
+}
+
+// unanswered throws what a formula shows while a whole-column question has no
+// answer: it is on its way, was not agreed to, or was stopped.
+function unanswered(whole) {
+	if (whole?.status === "loading") throw new Error("#BUSY!");
+	if (whole?.status === "blocked") throw new Error("#BLOCKED!");
+	if (whole?.status === "stopped") throw stoppedError();
 }
 
 // resolveConditionalColumns answers COUNTIF, SUMIFS and the rest over whole
@@ -790,8 +932,7 @@ function resolveConditionalColumns({ conditions, sum, sheet, want = null }, stac
 	if (indexes.some((index) => page.columns[index].calculated && !warehouse)) return loaded();
 	const when = conditions.map((condition, position) => ({ column: page.columns[indexes[position]].key, criterion: condition.criterion }));
 	const whole = wholeColumnTotals([page.columns[sumIndex].key], () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); }, { summary: false, when, want });
-	if (whole?.status === "loading") throw new Error("#BUSY!");
-	if (whole?.status === "blocked") throw new Error("#BLOCKED!");
+	unanswered(whole);
 	if (whole?.status === "ready") return whole.totals;
 	// A count of 0 among the loaded rows would read as "not in the table".
 	if (whole?.status === "failed") throw notTotalled(whole.error);
@@ -807,7 +948,7 @@ function columnLettersToIndex(letters) {
 
 // notWorkedOut is why a median or percentile has no answer where a total would
 // fall back on the loaded rows: it would be of those rows alone.
-const notWorkedOut = () => sheetError("#VALUE!", { summary: "could not be worked out over all the rows of this view.", detail: "Column statistics shows the median, smallest and largest of a whole column." });
+const notWorkedOut = () => sheetError("#VALUE!", { summary: "could not be worked out over all the rows of this view.", detail: "Column statistics shows the median, smallest, largest and different values of a whole column." });
 
 // resolveFormulaRows answers a range in SUM, COUNT and the other aggregates. The
 // loaded cells are read where they hold it; a range that runs past the loaded
@@ -827,8 +968,7 @@ function resolveFormulaRows(startReference, endReference, stack, formula, want =
 	if (isPlace(want) && first !== last) throw oneColumnAtATime();
 	const columns = totalsColumns({ mode: "columns", startColumn: first, endColumn: last, columns: page.columns, supportsWarehouseFormulas: page.supportsWarehouseFormulas === true });
 	const whole = columns ? wholeColumnTotals(columns, () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); }, { summary: false, rows: { from, to }, want }) : null;
-	if (whole?.status === "loading") throw new Error("#BUSY!");
-	if (whole?.status === "blocked") throw new Error("#BLOCKED!");
+	unanswered(whole);
 	if (whole?.status === "ready") return { totals: whole.totals };
 	// The loaded rows alone would read as the whole total.
 	if (whole?.status === "failed") throw notTotalled(whole.error);
@@ -849,8 +989,7 @@ function resolveWholeColumns(startLetters, endLetters, stack, formula, want = nu
 	if (isPlace(want) && first !== last) throw oneColumnAtATime();
 	const columns = totalsColumns({ mode: "columns", startColumn: first, endColumn: last, columns: page.columns, supportsWarehouseFormulas: page.supportsWarehouseFormulas === true });
 	const whole = columns ? wholeColumnTotals(columns, () => { state.formulaValueCache.clear(); actions.renderVirtualRows(true); }, { summary: false, want }) : null;
-	if (whole?.status === "loading") throw new Error("#BUSY!");
-	if (whole?.status === "blocked") throw new Error("#BLOCKED!");
+	unanswered(whole);
 	if (whole?.status === "ready") return { totals: whole.totals };
 	// The loaded rows alone would read as the whole total.
 	if (whole?.status === "failed") throw notTotalled(whole.error);
@@ -894,9 +1033,37 @@ function cellHoldsNumber(reference, stack, formula) {
 }
 
 function resolveFormulaReference(reference, stack, formula) {
+	if (reading && isBlankSheetSource(state.source)) {
+		const { column, globalRow } = parseCellReference(reference);
+		reading.reads.push({ top: globalRow - 1, bottom: globalRow - 1, left: column, right: column });
+	}
 	return resolveReference(reference, stack, formula, formulaReferenceContext(), state.page.columns);
 }
 
+// resolveFormulaRange is the values of a range, read once for all the formulas
+// that name it until one of its cells changes. They are shared: not to be changed.
 function resolveFormulaRange(startReference, endReference, stack, formula) {
-	return resolveRange(startReference, endReference, stack, formula, formulaReferenceContext(), state.page.columns);
+	const text = `${normalizeReference(startReference)}:${normalizeReference(endReference)}`;
+	// Cells typed on rows since sorted are pinned to them, whatever the range says now.
+	const pinned = formula.ranges?.[text];
+	const key = pinned || `range\u001f${text}`;
+	const [start, end] = [startReference, endReference].map(parseCellReference);
+	const block = { top: Math.min(start.globalRow, end.globalRow) - 1, bottom: Math.max(start.globalRow, end.globalRow) - 1, left: Math.min(start.column, end.column), right: Math.max(start.column, end.column) };
+	reading?.reads.push(block);
+	const kept = state.formulaValueCache.get(key);
+	if (kept) {
+		noteRead(kept);
+		return kept.values;
+	}
+	const frame = { reads: [block], elsewhere: false, notes: [] };
+	const [outer, cyclesBefore] = [reading, cyclesMet];
+	reading = frame;
+	try {
+		frame.values = resolveRange(startReference, endReference, stack, formula, formulaReferenceContext(), state.page.columns);
+	} finally {
+		reading = outer;
+		if (frame.elsewhere) readElsewhere();
+	}
+	if (cyclesMet === cyclesBefore) state.formulaValueCache.set(key, frame);
+	return frame.values;
 }

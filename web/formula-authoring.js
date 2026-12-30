@@ -11,6 +11,7 @@
 		["MIN", "MIN(number, …)", "Returns the smallest numeric value. In a calculated column it compares the values of one row.", "=MIN(D2:D10)", ["cell", "calculated"]],
 		["MAX", "MAX(number, …)", "Returns the largest numeric value. In a calculated column it compares the values of one row.", "=MAX(D2:D10)", ["cell", "calculated"]],
 		["COUNT", "COUNT(value, …)", "Counts numeric values.", "=COUNT(D2:D10)", ["cell"]],
+		["COUNTUNIQUE", "COUNTUNIQUE(range, …)", "Counts the different values of a range or a whole column. COUNTA(UNIQUE(range)) is the same.", "=COUNTUNIQUE(C:C)", ["cell"]],
 		["COUNTIF", "COUNTIF(range, criterion)", "Counts the cells that meet a condition such as \"West\" or \">1000\".", "=COUNTIF(C:C, \"West\")", ["cell"]],
 		["SUMIF", "SUMIF(range, criterion, [sum_range])", "Adds the values whose row meets a condition.", "=SUMIF(C:C, \"West\", E:E)", ["cell"]],
 		["AVERAGEIF", "AVERAGEIF(range, criterion, [average_range])", "Averages the values whose row meets a condition.", "=AVERAGEIF(H:H, \"Open\", E:E)", ["cell"]],
@@ -19,6 +20,7 @@
 		["AVERAGEIFS", "AVERAGEIFS(average_range, range1, criterion1, [range2, criterion2], ...)", "Averages the values whose row meets every condition.", "=AVERAGEIFS(E:E, C:C, \"West\", H:H, \"Open\")", ["cell"]],
 		["MAXIFS", "MAXIFS(max_range, range1, criterion1, [range2, criterion2], ...)", "Returns the largest value whose row meets every condition.", "=MAXIFS(E:E, C:C, \"West\")", ["cell"]],
 		["MINIFS", "MINIFS(min_range, range1, criterion1, [range2, criterion2], ...)", "Returns the smallest value whose row meets every condition.", "=MINIFS(E:E, C:C, \"West\", H:H, \"Open\")", ["cell"]],
+		["ALLROWS", "ALLROWS(formula)", "Works out a formula over every row of the tables whose whole columns it reads, whatever search and filters their sheets show.", "=ALLROWS(SUMIFS(E:E, C:C, \"West\"))", ["cell"]],
 		["INDEX", "INDEX(range, row_number, [column_number])", "Returns the value at a row and column of a range.", "=INDEX(E2:E40, MATCH(\"R1042\", D2:D40, 0))", ["cell"]],
 		["GETPIVOTDATA", "GETPIVOTDATA(value_name, pivot_cell, [field1, item1, …])", "Returns a pivot's value for the field items named, wherever the pivot shows it.", "=GETPIVOTDATA(\"Sum of Net sales\", Pivot!A1, \"Region\", \"West\")", ["cell"]],
 		["XLOOKUP", "XLOOKUP(lookup_value, lookup_range, return_range, [if_not_found], [match_mode], [search_mode])", "Finds a value in one range and returns the value in the same row of another. In a calculated column the ranges are on a blank sheet, such as =XLOOKUP([Rep], Quotas!A2:A20, Quotas!B2:B20, 0).", "=XLOOKUP(\"ORD-0000000042\", A:A, E:E)", ["cell", "calculated"]],
@@ -292,6 +294,11 @@
 			if (mode === "calculated" && name === "INDEX") {
 				if (/^\s*TEXTSPLIT\s*\(/i.test(unquoted.slice(match.index + match[0].length))) continue;
 				return { state: "error", position: match.index, message: `INDEX at character ${match.index + 1} works only around TEXTSPLIT here, such as INDEX(TEXTSPLIT([Column], "_"), 2).` };
+			}
+			// UNIQUE gives several values, which a cell does not hold; counted, they are one.
+			if (mode === "cell" && name === "UNIQUE") {
+				if (/\bCOUNTA\s*\(\s*$/i.test(unquoted.slice(0, match.index))) continue;
+				return { state: "error", position: match.index, message: `UNIQUE at character ${match.index + 1} works only inside COUNTA here, as COUNTA(UNIQUE(C:C)) or COUNTUNIQUE(C:C). To list a column's different values, use Unique rows.` };
 			}
 			if (!allowed.has(name)) {
 				const suggestion = nearestName(name, [...allowed]);

@@ -240,6 +240,10 @@ test("the banner lists rows by columns, the ranking, truncation, and an empty re
 	assert.match(pivotBannerText({ ...base, result: { leaf: {}, blendProblem: "SALES_TARGETS has no Status field" } }, columns, format), /· SALES_TARGETS has no Status field, so its values are blank · totals/);
 	assert.match(pivotBannerText({ ...base, pivot: { ...base.pivot, leafLimit: 5000 }, result: { leaf: { truncated: true } } }, columns, format), /first 5000 cells were read, the rest show … \(raise the cell limit in the Pivot panel\)/);
 	assert.match(pivotBannerText({ ...base, pivot: { ...base.pivot, leafLimit: 100_000 }, result: { leaf: { truncated: true } } }, columns, format), /first 100000 cells were read, the rest show … \(add a filter to narrow it\)/, "at the highest limit there is no higher one to offer");
+	// scale (round 35): three values stop at 25,000 cells whatever limit was chosen.
+	const three = { ...base.pivot, leafLimit: 100_000, measures: ["sum", "avg", "max"].map((name) => ({ function: name, column: "net_sales" })) };
+	assert.match(pivotBannerText({ ...base, pivot: three, result: { leaf: { truncated: true } } }, columns, format), /first 25000 cells were read, the rest show … \(a pivot with 3 values reads at most 25000 cells, and one with one or two values 100000: take a value away, or add a filter to narrow it\)/);
+	assert.match(pivotBannerText({ ...base, pivot: { ...three, leafLimit: 5000 }, result: { leaf: { truncated: true } } }, columns, format), /\(raise the cell limit in the Pivot panel\)/);
 	assert.match(pivotBannerText({ ...base, empty: true }, columns, format), /· no rows matched · totals/);
 	const ranked = { ...base, pivot: { measures: [{ function: "count", column: "" }], rowRule: { measureIndex: 0, direction: "desc", limit: 3, operator: "", value: 0 } } };
 	assert.match(pivotBannerText(ranked, columns, format), /by Status → Net sales · Top 3 · largest Count of Rows · totals/);

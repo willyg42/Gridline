@@ -627,3 +627,16 @@ test("a stretch that cannot be totalled says why, and asks nothing where its ord
 	await waited();
 	assert.match(elements.selectionSummary.textContent, /^Rows 1–900 .*Sum 77/);
 });
+
+// scale (round 35): a column half filled in was totalled as if it were whole.
+test("the summary says how many selected cells are still loading, and leaves them out of its figures", () => {
+	setUp();
+	state.page.rows = [{ net: 10, name: "x", pct: 0 }, { net: "#BUSY!", name: "", pct: 0 }, { net: "#BUSY!", name: "", pct: 0 }, { net: 30, name: "", pct: 0 }];
+	state.selection = { mode: "cells", anchorRow: 0, anchorColumn: 0, focusRow: 3, focusColumn: 0 };
+	sel.renderSelectionSummary();
+	assert.match(elements.selectionSummary.textContent, /^2 cells still loading, not in these figures  ·  Count 2  ·  Sum 40/);
+	state.page.rows[1].net = 1;
+	state.page.rows[2].net = 2;
+	sel.renderSelectionSummary();
+	assert.match(elements.selectionSummary.textContent, /^Count 4  ·  Sum 43/, "and the figures follow when they arrive");
+});

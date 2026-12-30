@@ -26,7 +26,7 @@ function setUp(selection = { anchorRow: 0, anchorColumn: 0, focusRow: 1, focusCo
 	state.formulaValueCache = new Map();
 	state.calculatedColumnCache = new Map();
 	toasts.length = 0;
-	elements.toast = { classList: { add() {}, remove() {} }, set textContent(text) { toasts.push(text); } };
+	elements.toast = { classList: { add() {}, remove() {}, contains: () => false }, set textContent(text) { toasts.push(text); } };
 	elements.numberFormat = { value: "", disabled: false };
 	elements.decreaseDecimals = { disabled: false };
 	elements.increaseDecimals = { disabled: false };

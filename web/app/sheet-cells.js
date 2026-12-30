@@ -22,7 +22,9 @@ import { describedColumns } from "./described-columns.js";
 import { describedSource } from "./freshness.js";
 import { missingColumn, sheetError, withReasons } from "./sheet-errors.js";
 import { findWorksheet, isPivotWorksheet } from "./sheet-references.js";
+import { formulaQuestionsChanged, mayNotAsk, registerFormulaQuestions, stoppedError, whileWorkingOut } from "./formula-stop.js";
 import { questionHooks } from "./warehouse-questions.js";
+import { everyRowResolvers } from "./every-row.js";
 import { labelIn, liveTable, otherSheetConditional, otherSheetLookup, readFrom, scanFacts, sheetClient, sheetQuery, sheetScanQuestion, visibleColumnKeys } from "./sheet-totals.js";
 import { uniqueRowsColumn } from "./unique-rows-model.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
@@ -70,6 +72,12 @@ export function noting(run) {
 		if (outer) for (const note of notes) outer.add(note);
 		notes = outer;
 	}
+}
+
+// addNotes adds what was said of cells already read, by a formula whose value
+// is kept, to the notes of the one reading it.
+export function addNotes(list) {
+	for (const note of list || []) notes?.add(note);
 }
 
 // tableOf is a worksheet's table when its cells can be read from here.
@@ -155,12 +163,14 @@ function pageFor(view, index) {
 		if (entry.status === "failed") throw sheetError("#REF!", { summary: `could not read ${view.name}: ${entry.error}`, detail: "Press F2 then Enter to read it again, or open that worksheet." });
 		return entry.status === "ready" ? entry.page : null;
 	}
+	if (mayNotAsk()) throw stoppedError();
 	if (!mayRead(view, (index - 1) * view.size)) return null;
 	if (!makeRoom(view.size)) {
 		sweepFor(key);
 		throw sheetError("#REF!", { summary: `reads rows of ${view.name}, and the formulas on screen already read ${countText(maximumKeptRows)} rows of other worksheets, the most kept at once.`, detail: "Use whole columns in SUMIFS or COUNTIFS, or point the formulas at fewer rows." });
 	}
 	entries.set(key, { key, view, index, pass, status: "waiting", rows: view.size, tries: 0 });
+	formulaQuestionsChanged();
 	pumpSoon();
 	return null;
 }
@@ -251,6 +261,7 @@ async function read(entry) {
 	} finally {
 		running -= 1;
 		pumpSoon();
+		formulaQuestionsChanged();
 		if (entries.get(entry.key) === entry && entry.status !== "waiting") {
 			clearTimeout(rerenderTimer);
 			rerenderTimer = setTimeout(rerender, 0);
@@ -265,21 +276,30 @@ function rerender() {
 	actions.renderVirtualRows?.(true);
 }
 
+const onTheirWay = () => [...entries.values()].filter((entry) => ["waiting", "loading"].includes(entry.status));
+
 // releaseSheetCells follows an edit, or a change of worksheet or view: reads
 // under way that no formula on screen asks for again soon are cancelled.
 export function releaseSheetCells() {
 	forgetViews();
-	if (![...entries.values()].some((entry) => ["waiting", "loading"].includes(entry.status))) return;
+	if (!onTheirWay().length) return;
 	pass += 1;
 	const now = pass;
 	setTimeout(() => {
-		for (const entry of [...entries.values()]) {
-			if (entry.pass >= now || !["waiting", "loading"].includes(entry.status)) continue;
-			entries.delete(entry.key);
-			entry.controller?.abort();
-		}
+		dropReads((entry) => entry.pass < now);
 	}, releaseMs);
 }
+
+// dropReads gives up the reads on their way that `which` picks.
+function dropReads(which = () => true) {
+	for (const entry of onTheirWay().filter(which)) {
+		entries.delete(entry.key);
+		entry.controller?.abort();
+	}
+	formulaQuestionsChanged();
+}
+
+registerFormulaQuestions({ count: () => onTheirWay().length, stop: () => { dropReads(); forgetViews(); } });
 
 // allowSheetCellReads lets a formula typed in again ask once more for rows
 // that were declined or could not be read; true when there were any.
@@ -464,14 +484,15 @@ function lookupCells(view, start, end, stack, reader) {
 	const known = narrowed ? null : runtime?.exactCount ?? runtime?.page?.approximateRows ?? describedSource(view.table.source, view.table.connection || "")?.approximateRows ?? null;
 	if (view.end === null && known > maximumRangeRows) return null;
 	if (view.end === null && !pageFor(view, 1)) throw busy(view.name);
-	const own = calculatedColumns?.length || [runtime?.values || typedValues, runtime?.formulas || formulas].some((store) => Object.keys(store || {}).length > 0);
+	const own = (calculatedColumns?.length && runtime?.page?.supportsWarehouseFormulas !== true) || [runtime?.values || typedValues, runtime?.formulas || formulas].some((store) => Object.keys(store || {}).length > 0);
 	if (view.end === null && narrowed) {
 		if (!own) return null;
-		// One total says how many rows there are, before they are read for it.
+		// One total says how many rows there are, before they are read for it: of
+		// the first column, whichever is looked in, so it is asked for once.
 		try {
-			if (otherSheetConditional({ sheet: view.id, conditions: [], sum: start }).rows > maximumRangeRows) return null;
+			if (otherSheetConditional({ sheet: view.id, conditions: [], sum: "A" }).rows > maximumRangeRows) return null;
 		} catch (error) {
-			if (["#BUSY!", "#BLOCKED!"].includes(error.message)) throw error;
+			if (["#BUSY!", "#BLOCKED!", "#STOPPED!"].includes(error.message)) throw error;
 		}
 	}
 	const [first, last] = [start, end].map((letters) => addressOf(view, `${letters.replaceAll("$", "")}1`).column);
@@ -498,7 +519,7 @@ function allHeld(view) {
 		try {
 			if (!pageFor(view, 1)) throw busy(view.name);
 		} catch (error) {
-			if (error.message === "#BUSY!") throw error;
+			if (["#BUSY!", "#STOPPED!"].includes(error.message)) throw error;
 			return false;
 		}
 	}
@@ -565,6 +586,7 @@ function formulaValue(view, stored, cell, stack, reader) {
 			return cells.includes(null) ? otherSheetLookup({ ...question, sheet: view.id }) : { cells: cells[0], returns: cells.slice(1) };
 		},
 		refused: (why) => { throw sheetError("#VALUE!", why); },
+		everyRow: (set) => everyRowResolvers(set, view.id),
 		sheetReference: (sheet, reference) => reader.reference(sheet, reference, stack),
 		sheetRange: (sheet, start, end) => reader.range(sheet, start, end, stack),
 		sheetColumns: (sheet, start, end) => reader.columns(sheet, start, end, stack),
@@ -574,7 +596,7 @@ function formulaValue(view, stored, cell, stack, reader) {
 	});
 	stack.add(stackKey);
 	try {
-		const result = evaluateFormulaExpression(formula.expression, resolvers);
+		const result = whileWorkingOut(formula.expression, () => evaluateFormulaExpression(formula.expression, resolvers));
 		if (isErrorValue(result)) throw Object.assign(new Error(result), { reason: reason(result) });
 		values.set(stackKey, result);
 		forgetSoon();
@@ -591,7 +613,7 @@ export function nameOn(names, name) {
 	return entry?.reference || null;
 }
 
-const errorValues = new Set(["#REF!", "#NAME?", "#DIV/0!", "#VALUE!", "#CYCLE!", "#NUM!", "#LOOKUP!", "#N/A", "#BUSY!", "#BLOCKED!", "#FORMULA!"]);
+const errorValues = new Set(["#REF!", "#NAME?", "#DIV/0!", "#VALUE!", "#CYCLE!", "#NUM!", "#LOOKUP!", "#N/A", "#BUSY!", "#BLOCKED!", "#STOPPED!", "#FORMULA!"]);
 export const isErrorValue = (value) => typeof value === "string" && errorValues.has(value);
 
 // tableCells is how sheetReader reads the worksheets that show a table.
@@ -613,6 +635,7 @@ export const tableCells = {
 	},
 	conditional: otherSheetConditional,
 	lookup: otherSheetLookup,
+	everyRow: (set) => everyRowResolvers(set, ""),
 	lookupColumns(worksheet, start, end, stack, reader) {
 		const read = lookupCells(viewOf(worksheet), start, end, stack, reader);
 		const wrong = read?.find(isErrorValue);

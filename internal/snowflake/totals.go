@@ -35,6 +35,9 @@ func (provider *Provider) Totals(parent context.Context, spec model.QuerySpec, r
 	if request.Nth != nil {
 		return scoped.nthNumber(parent, spec, request)
 	}
+	if len(request.Each) > 0 {
+		return scoped.totalsEach(parent, spec, request)
+	}
 	query, args, numeric, err := scoped.totalsQuery(spec, request)
 	if err != nil {
 		return model.Totals{}, err
@@ -42,7 +45,7 @@ func (provider *Provider) Totals(parent context.Context, spec model.QuerySpec, r
 	ctx, cancel := context.WithTimeout(parent, snowflakeQueryTimeout)
 	defer cancel()
 	queryIDs := make(chan string, 1)
-	var rows int64
+	var rows, distinct int64
 	columns := make([]model.ColumnTotals, len(request.Columns))
 	type numbers struct{ sum, minimum, maximum, variance sql.NullFloat64 }
 	figures := make([]numbers, len(request.Columns))
@@ -59,6 +62,9 @@ func (provider *Provider) Totals(parent context.Context, spec model.QuerySpec, r
 				destinations = append(destinations, &figures[index].variance)
 			}
 		}
+	}
+	if request.Distinct {
+		destinations = append(destinations, &distinct)
 	}
 	if err := scoped.db.QueryRowContext(gosnowflake.WithQueryIDChan(ctx, queryIDs), query, args...).Scan(destinations...); err != nil {
 		return model.Totals{}, fmt.Errorf("total the columns in Snowflake: %w", err)
@@ -77,6 +83,9 @@ func (provider *Provider) Totals(parent context.Context, spec model.QuerySpec, r
 		totals.Percentiles = append(totals.Percentiles, nullableFloat(percentile))
 	}
 	totals.PercentilesApproximate = len(percentiles) > 0
+	if request.Distinct {
+		totals.Distinct = &distinct
+	}
 	totals.QueryID = receivedQueryID(queryIDs)
 	return totals, nil
 }
@@ -148,6 +157,10 @@ func (provider *Provider) totalsQuery(spec model.QuerySpec, request model.Totals
 				outer = append(outer, "VAR_POP("+value+")")
 			}
 		}
+	}
+	if request.Distinct {
+		// Blank cells are left out, as they are of the count of filled cells.
+		outer = append(outer, "COUNT(DISTINCT IFF(COALESCE(TO_VARCHAR(C0), '') <> '', C0, NULL))")
 	}
 	// Every condition must hold, as COUNTIFS requires.
 	keep := ""

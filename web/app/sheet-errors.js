@@ -42,13 +42,14 @@ export const lookedUp = (value) => (typeof value === "number" || (typeof value =
 // `reason(result)` is why the result is an error, or null.
 export function withReasons(resolvers) {
 	let caught = null;
-	const wrapped = Object.fromEntries(Object.entries(resolvers).map(([name, resolve]) => [name, (...args) => {
+	const wrap = (set) => Object.fromEntries(Object.entries(set).map(([name, resolve]) => [name, (...args) => {
 		try {
-			return resolve(...args);
+			// Inside ALLROWS the formula has others of its own.
+			return name === "everyRow" ? wrap(resolve(...args)) : resolve(...args);
 		} catch (error) {
 			if (error.reason) caught = error;
 			throw error;
 		}
 	}]));
-	return { resolvers: wrapped, reason: (result) => (caught && caught.message === result ? caught.reason : null) };
+	return { resolvers: wrap(resolvers), reason: (result) => (caught && caught.message === result ? caught.reason : null) };
 }

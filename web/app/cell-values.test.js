@@ -174,7 +174,7 @@ test("a formula result is remembered until the cache is cleared", () => {
 	assert.equal(values.getCellValue(1, 0), 40);
 	state.page.rows[0].net = 1000;
 	assert.equal(values.getCellValue(1, 0), 40, "the remembered result is used");
-	assert.equal(state.formulaValueCache.get(`b${sep}net`), 40);
+	assert.equal(state.formulaValueCache.get(`b${sep}net`).value, 40);
 	state.formulaValueCache.clear();
 	assert.equal(values.getCellValue(1, 0), 1030);
 });
@@ -220,7 +220,7 @@ const doubled = () => createCalculatedColumn({ id: "d", name: "Doubled", express
 test("a calculated column is worked out from its row, unless the warehouse supplied it", () => {
 	setUp({ calculated: [doubled()] });
 	assert.equal(values.getCellValue(1, 2), 40);
-	assert.equal(state.formulaValueCache.get(`b${sep}__calculated__d`), 40, "the result is remembered");
+	assert.equal(state.formulaValueCache.get(`b${sep}__calculated__d`).value, 40, "the result is remembered");
 	state.page.rows[2].__calculated__d = "from the warehouse";
 	assert.equal(values.getCellValue(2, 2), "from the warehouse");
 	state.values[`a${sep}__calculated__d`] = "typed";

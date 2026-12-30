@@ -543,6 +543,15 @@
 			|| null;
 	}
 
+	// keptFormulas is a table's formulas as they are stored. On a blank sheet,
+	// whose rows never move, a range is where it says: the lists of its cells
+	// that older workbooks hold are left out, as they can outgrow the storage.
+	function keptFormulas(table) {
+		const formulas = table.formulas || {};
+		if (table.source !== "gridline:sheet") return { ...formulas };
+		return Object.fromEntries(Object.entries(formulas).map(([key, formula]) => [key, formula?.ranges && Object.keys(formula.ranges).length ? { ...formula, ranges: {} } : formula]));
+	}
+
 	function serializeWorkbook(workbook) {
 		return {
 			version: WORKBOOK_VERSION,
@@ -565,7 +574,7 @@
 						autoRefreshMinutes: validAutoRefresh(object.autoRefreshMinutes),
 						columnLayout: normalizeColumnLayout(object.columnLayout),
 						view: normalizeView(object.view),
-						formulas: { ...(object.formulas || {}) },
+						formulas: keptFormulas(object),
 						values: { ...(object.values || {}) },
 						formats: { ...(object.formats || {}) },
 						notes: { ...(object.notes || {}) },

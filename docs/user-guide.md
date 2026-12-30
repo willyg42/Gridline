@@ -457,14 +457,24 @@ selection.
   every row in the filters and search on screen, in Snowflake, and return the
   first match in the order on screen; sort the table if several rows match and
   the first one matters. Across the whole table VLOOKUP needs FALSE (an exact
-  match), and MATCH works within ranges only. XLOOKUP finds exact matches from
+  match), and MATCH works within ranges, or inside INDEX (below). XLOOKUP finds exact matches from
   the first row down; its match and search modes for the next smaller or larger
   value, wildcards or the last match show `#VALUE!`, and selecting the cell says
   so. No match shows `#N/A`, or XLOOKUP's fourth argument, and only when every
   row was searched: a lookup that failed, or that could not cover every row,
-  shows `#VALUE!` with the reason.
+  shows `#VALUE!` with the reason. A lookup filled down a list goes to Snowflake
+  as one query for up to 500 values, and SUMIFS, COUNTIFS and the like that add
+  up the same column as one for up to 100 totals; Query history lists the query
+  once and says how many values it was for.
 - **INDEX** returns the value at a row (and column) of a range, counted from 1:
-  `=INDEX(E2:E40, MATCH("R1042", D2:D40, 0))`. It works within ranges.
+  `=INDEX(E2:E40, MATCH("R1042", D2:D40, 0))`. With whole columns,
+  `=INDEX(E:E, MATCH("ORD-0000000042", A:A, 0))` searches every row as XLOOKUP
+  does, and `=INDEX(E:E, 5)` is the cell E5. Here MATCH needs 0 (an exact
+  match) as its last argument.
+- **COUNTUNIQUE** counts the different values of a range or a whole column:
+  `=COUNTUNIQUE(C:C)`, or `=COUNTA(UNIQUE(C:C))`. Blanks are not counted, and
+  text differs by any letter, capitals included. A whole column covers every
+  row, counted exactly by Snowflake, one column at a time.
 - Ctrl/Cmd+C copies the selected cells (numbers as plain numbers, without
   headings). Pasted into a spreadsheet, a number also brings the format it is
   shown in (dollars, percent, decimals). **Copy with headers** in the right-click menu adds a first line
@@ -1255,7 +1265,8 @@ starts it again.
   export, and is saved with the workbook. Clear it to go back to the default.
 - Snowflake computes the pivot over the whole filtered table and returns at
   most 500 cells by default. Raise it with Cell limit to 25,000, or to 100,000
-  for a pivot of one or two values, or press **Read up to … cells** in the
+  for a pivot of one or two values (with three or more it stops at 25,000, and
+  the banner says so), or press **Read up to … cells** in the
   banner of a pivot that was cut short. Totals always
   cover the whole filtered table. A pivot of row fields only that has more rows
   than that stops at the first rows by label; the banner then offers **Show
@@ -1718,8 +1729,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   `=SUMIFS('Worksheet 1'!E:E, 'Worksheet 1'!C:C, A2)` adds the Net sales of
   every row of that worksheet's table whose Region is in A2, and COUNTIFS,
   AVERAGEIFS, MAXIFS and MINIFS work the same way, as do SUM, AVERAGE, MIN,
-  MAX, COUNT, COUNTA, LARGE, SMALL and the standard deviations of one whole
-  column (`=SUM(Targets!C:C)`), and XLOOKUP and VLOOKUP over its whole columns
+  MAX, COUNT, COUNTA, COUNTUNIQUE, LARGE, SMALL and the standard deviations of one whole
+  column (`=SUM(Targets!C:C)`), and XLOOKUP, VLOOKUP and INDEX with MATCH over its whole columns
   (`=XLOOKUP(A2, Targets!A:A, Targets!C:C)`). Snowflake works it out over
   the whole table, in that worksheet's own filters and search, without opening
   it; its columns are read by their letters as that worksheet shows them. The
@@ -1742,7 +1753,13 @@ desktop app, after **File › Save**, it autosaves to that file.
   typed values were read. A cell
   whose figure leaves rows out because the other worksheet is filtered or
   searched has a small funnel in its corner, so a report shows it without
-  selecting each cell. Sorting the other worksheet reads again only what depends
+  selecting each cell. Select such a cell and choose **Use every row** beside the
+  formula bar to total the whole table instead, whatever its filter: the formula
+  goes into **ALLROWS**, as in `=ALLROWS(SUM('Worksheet 1'!E:E))`, which you can
+  also type, and **Follow the filter** takes it out again. Inside ALLROWS every
+  whole column is every row of its table, by Snowflake's own values; a range or a
+  single cell is still what its sheet shows. As it is part of the formula, it
+  goes with a copy of the cell or the workbook. Sorting the other worksheet reads again only what depends
   on the order: lookups, single cells and ranges of rows, not totals of whole
   columns. It
   follows the other worksheet: sort or filter it and the value changes. Sort
@@ -2352,7 +2369,13 @@ closes open settings.
 - **While Snowflake works** the rows you were looking at stay on screen, dimmed,
   and cannot be changed. After a second a status at the foot of the grid counts
   the elapsed time, and after ten seconds says the query is still running.
-  **Cancel**, or Escape, stops it and keeps the rows you had. No percentage or
+  **Cancel**, or Escape, stops it and keeps the rows you had; with the keyboard
+  in a panel such as Query history, Escape closes the panel first. Formulas
+  being worked out show the same status without holding up the grid: **Cancel**,
+  or Escape in the grid, stops them. Cells without an answer show `#STOPPED!`
+  and ask nothing more until you choose **Go on**, in the message or beside the
+  formula bar, or **Refresh**. A formula you type meanwhile is worked out as
+  usual, and F2 then Enter goes on with one stopped cell. No percentage or
   time remaining is shown, because a query's progress cannot be predicted
   reliably. With nothing loaded yet, the status covers the grid instead.
 - **No rows match.** When a search or filters leave no rows, the grid says so
