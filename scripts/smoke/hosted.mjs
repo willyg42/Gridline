@@ -62,6 +62,40 @@ async function hostedSteps(page, startServer, mail) {
 		await page.eval(helpers);
 	};
 
+	await step("the next person on the same browser sees nothing of the last one's workbook", async () => {
+		const typed = "Ana pay note 98765";
+		const kept = "GridlineWorkbookStore.getItem('snowflake-spreadsheet:workbook-v2')";
+		await page.until("$('hostedPerson').querySelector('select')?.value === 'ANA_RUIZ'", "the person signed in");
+		await page.eval(`(async () => { const { state } = await import('/app/state.js'); const { persistWorkbook } = await import('/app/workbook-persistence.js'); state.worksheetName = ${JSON.stringify(typed)}; localStorage.setItem('gridline:recent-sources:demo', '[{"identifier":"A.B.PAY","table":"PAY"}]'); await persistWorkbook(); return true; })()`);
+		await page.until("!$('saveServerWorkbookButton').hidden", "the server to keep workbooks");
+		await page.eval("$('saveServerWorkbookButton').click(); $('serverSaveName').value = 'HR pack'; $('serverSaveForm').requestSubmit(); true");
+		await page.until("/Autosaving to HR pack/.test($('autosaveState').textContent)", "the workbook to be on the server");
+		await become("CARLA_DIAZ");
+		const seen = await page.eval(`(async () => JSON.stringify({ stored: await ${kept}, page: document.body.textContent, recent: localStorage.getItem('gridline:recent-sources:demo') }))()`);
+		assert(!seen.includes(typed) && !seen.includes("A.B.PAY"), "Carla's page and storage hold nothing of Ana's");
+		await become("ANA_RUIZ");
+		assert((await page.eval(kept)).includes(typed), "Ana's workbook is there when she returns");
+		assert(await page.eval("[...document.querySelectorAll('[role=tab]')].some((tab) => tab.textContent.includes('Ana pay note'))"), "and is the one on screen");
+		await page.until("/Autosaving to HR pack/.test($('autosaveState').textContent)", "it to go on saving to the server");
+	});
+
+	await step("a workbook kept before people had their own is opened only by who says it is theirs", async () => {
+		const typed = "Kept before";
+		await page.eval(`(async () => { const { workbook } = await import('/app/state.js'); await GridlineSharedWorkbookStore.setItem('snowflake-spreadsheet:workbook-v2', JSON.stringify({ version: 2, activeWorksheetId: 's1', worksheets: [{ id: 's1', name: ${JSON.stringify(typed)}, cells: { A1: 'x' }, objects: [] }] })); return true; })()`);
+		await become("BEN_COLE");
+		await page.until("$('earlierWorkbookDialog').open", "Ben to be asked");
+		assert(!(await page.eval("document.body.textContent")).includes(typed), "the question shows nothing of it");
+		await page.eval("$('earlierWorkbookLeave').click(); true");
+		await become("CARLA_DIAZ");
+		await page.until("$('earlierWorkbookDialog').open", "Carla to be asked");
+		await page.eval("window.smokeBefore = true; $('earlierWorkbookOpen').click(); true");
+		await page.until("!window.smokeBefore && [...document.querySelectorAll('[role=tab]')].some((tab) => tab.textContent.includes('Kept before'))", "her workbook to open");
+		await page.eval(helpers);
+		await page.until("window.GridlineSharedWorkbookStore && GridlineSharedWorkbookStore.getItem('snowflake-spreadsheet:workbook-v2').then((kept) => kept === null)", "the shared copy to go");
+		await become("ANA_RUIZ");
+		assert(!(await page.eval("$('earlierWorkbookDialog').open")), "nobody is asked again");
+	});
+
 	await step("the page says who is signed in, and a restriction made is in their own log", async () => {
 		await page.until("$('hostedPerson').querySelector('select')?.value === 'ANA_RUIZ'", "the person signed in");
 		await page.eval("import('/app/hosted.js').then((hosted) => { hosted.noteRestricted('DEMO.SALES', 'region'); return true; })");

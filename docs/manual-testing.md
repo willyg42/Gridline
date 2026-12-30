@@ -1436,7 +1436,7 @@ the owner and should be run on every release.
 
 1. Open **File › Scheduled exports…** with the keyboard and press Escape: focus is back on **File**.
 2. Make two schedules, delete the first (Delete, then Delete schedule): focus is on the remaining schedule's first button. Delete it: focus is on the schedule Name field.
-3. In Email settings, choose Remove: focus is on the Mail server field.
+3. In Email settings, choose Remove…, which names the schedules that email through them, then Remove settings: focus is on the Mail server field.
 
 ## Search leaves out a restricted column
 
@@ -1922,3 +1922,18 @@ million rows in your own account; on the demo the same step goes straight on.
 2. On RESTAURANT_PERFORMANCE select Business date to Net sales on a few rows and choose **Chart**: a new pivot has Business date (month), Region and Restaurant in Rows and Net sales in Values, the message says only some rows are loaded, and **Update** builds it and adds the chart.
 3. With a pivot built, choose **Email…** in the bar above it: the schedule form opens for that pivot. ⤓ on its chart lists *Email this chart and its pivot…*.
 4. Open **Connect to Snowflake** in a window 450 px tall: Close and Connect stay in view while the fields scroll. Choose Connect with nothing typed: the message is at the foot of the form, and Account has the keyboard.
+
+## Starting Gridline at sign-in
+
+By hand, on a computer of your own and with a released build in a folder of its own (one with a space in its name), on each system. The automated tests only write to stand-in folders, so nothing below has been checked by a real sign-in.
+
+1. Open **File › Scheduled exports and emails…** and make a first schedule: the message offers **Start Gridline when I sign in to this computer**, and the switch under the list is off. Make a second one: it is not offered again.
+2. Tick it. On Windows, *Settings › Apps › Startup* lists Gridline, and `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` has a `Gridline` value with the path in quotes, then `-background`. On macOS `~/Library/LaunchAgents/com.github.willyg42.gridline.plist` is there and `plutil -lint` accepts it; on Linux `~/.config/autostart/gridline.desktop` is. No administrator is asked for.
+3. Sign out and in again. No browser window opens; on Windows a console may show for a moment and goes. The process runs (Task Manager, Activity Monitor). With the desktop app the window is minimized (on macOS it starts hidden and goes to the Dock; whether it takes the keyboard for a moment is to be seen).
+4. Start Gridline by its icon: the browser opens the one that runs (one process, not two), and **Quit Gridline** shows under the switch. With the desktop app, starting it again or its taskbar button brings the window forward; on macOS, so does its Dock icon.
+5. Sign-ins, each saved with **Remember this connection**, with a schedule due a few minutes after signing in: a key pair, an access token and a password run it with nobody touching Gridline. On macOS and Linux, note whether the password store asks to be opened. Single sign-on: the line under the switch says beforehand that it cannot; no sign-in page opens; the schedule's line says why it waits; it runs within a minute of connecting.
+6. Sign in to the computer with the network off, and turn it on after a minute: Gridline connects by itself within a few minutes. Open the page meanwhile: it says Snowflake cannot be reached yet, and **Explore the demo data** ends those tries, so the demo stays.
+7. On Windows, turn Gridline off under *Settings › Apps › Startup*: the switch is off and says where to turn it on.
+8. Move the program and start it from there: the switch says it has moved; ticking it again fixes it. Start it from inside a zip file: it is refused, with the reason.
+9. Untick it: the entry is gone, and signing in again starts nothing.
+10. Have the desktop app and the browser version both open at once: the second goes to the first.

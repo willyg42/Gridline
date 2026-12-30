@@ -8,7 +8,7 @@ import { actions } from "./actions.js";
 import { showToast } from "./toast.js";
 import { announce } from "./announce.js";
 import { absoluteReference, defineName, findName, parseNamedReference, removeName, renameInFormula } from "./defined-names.js";
-import { currentSelectionReference, renderSelection, selectColumn } from "./grid-selection.js";
+import { currentSelectionReference, renderSelection, selectColumn, severalAreas } from "./grid-selection.js";
 import { goToReference } from "./navigation.js";
 import { goToPivotReference, pivotShown } from "./pivot-selection.js";
 
@@ -48,6 +48,7 @@ function namesChanged() {
 
 // nameSelection gives the selection a name, or moves an existing name to it.
 export function nameSelection(name) {
+	if (severalAreas()) throw new Error("A name stands for one block of cells. Select a single range, then name it.");
 	const reference = selectionNameReference();
 	const existed = Boolean(findName(state.names, name));
 	state.names = defineName(state.names, name, reference, "", screenKeys());
@@ -123,7 +124,7 @@ function setNameHint(message, error = false) {
 function fillNameForm(entry) {
 	editing = entry?.name || "";
 	elements.nameManagerName.value = entry?.name || "";
-	elements.nameManagerReference.value = entry?.reference || (state.page?.rows.length ? selectionNameReference() : "");
+	elements.nameManagerReference.value = entry?.reference || (state.page?.rows.length && !severalAreas() ? selectionNameReference() : "");
 	elements.nameManagerDelete.hidden = !entry;
 	elements.nameManagerSave.textContent = entry ? "Save" : "Add";
 	setNameHint(entry ? `Changing “${entry.name}”.` : "A new name for the cells in Refers to.");

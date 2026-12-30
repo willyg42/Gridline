@@ -14,7 +14,7 @@ import { setCellContent } from "./grid-render.js";
 import { columnDecimals } from "./column-decimals.js";
 import { formatForCell, formulaForCell, getCellValue, valueForCell } from "./cell-values.js";
 import { conditionalPainter } from "./conditional-format.js";
-import { selectionBounds } from "./grid-selection.js";
+import { loadedPart, selectionBounds, selectionLinedUp, severalAreas } from "./grid-selection.js";
 import { showsNullMarker } from "./loading-model.js";
 import { activeConnectedTable, activeWorksheet } from "./workbook-access.js";
 import { currentMatching, matchingFiltered } from "./row-count.js";
@@ -30,6 +30,7 @@ const rowNumberWidth = 48;
 // selection, which can run past the loaded page.
 function selectionScope() {
 	if (state.pivotResult || !state.page?.rows?.length || !state.selection) return null;
+	if (severalAreas()) return areasScope();
 	const bounds = selectionBounds();
 	if (!bounds) return null;
 	const rows = bounds.endRow - bounds.startRow + 1;
@@ -39,6 +40,19 @@ function selectionScope() {
 	const wholeColumns = state.selection.mode === "columns" || state.selection.mode === "all";
 	const selectedRows = wholeColumns ? totalRows() : span ? span.to - span.from + 1 : rows;
 	return { ...bounds, rows, columns, selectedRows, wholeColumns };
+}
+
+// areasScope is the same for several areas that line up, printed side by side
+// as Copy puts them, with `columnIndexes` and `rowIndexes` the ones printed.
+function areasScope() {
+	const block = selectionLinedUp();
+	if (!block) return null;
+	const wholeColumns = block.rows[0].to === Infinity;
+	const parts = block.rows.map(loadedPart).filter(({ startRow, endRow }) => endRow >= startRow);
+	if (!parts.length) return null;
+	const rowIndexes = new Set(parts.flatMap(({ startRow, endRow }) => Array.from({ length: endRow - startRow + 1 }, (_, index) => startRow + index)));
+	const selectedRows = wholeColumns ? totalRows() : block.rows.reduce((total, { from, to }) => total + to - from + 1, 0);
+	return { startRow: parts[0].startRow, endRow: parts.at(-1).endRow, rows: rowIndexes.size, columns: block.columns.length, selectedRows, wholeColumns, rowIndexes, columnIndexes: new Set(block.columns) };
 }
 
 function loadedRange() {
@@ -54,7 +68,8 @@ function totalRows() {
 function describeScope(useSelection) {
 	const { first, last } = loadedRange();
 	const charts = state.pivotResult && elements.printCharts.checked ? chartCards().length : 0;
-	const note = printScopeNote({ pivot: Boolean(state.pivotResult), charts, loadedRows: state.page?.rows?.length || 0, first, last, total: totalRows(), selection: useSelection ? selectionScope() : null });
+	const apart = !state.pivotResult && state.page?.rows?.length && severalAreas() && !selectionScope() ? "The selected areas cannot be printed together: they cover different rows and columns. " : "";
+	const note = apart + printScopeNote({ pivot: Boolean(state.pivotResult), charts, loadedRows: state.page?.rows?.length || 0, first, last, total: totalRows(), selection: useSelection ? selectionScope() : null });
 	// Only a pivot's charts print; those of a blank sheet's cells do not.
 	return !state.pivotResult && chartCards().length ? `${note} Charts on this sheet are not printed: ⤓ on a chart copies or saves it as a picture.` : note;
 }
@@ -122,8 +137,8 @@ function updateScopeNote() {
 // shows them.
 function detailTable(settings, useSelection) {
 	const scope = useSelection ? selectionScope() : null;
-	const columns = state.page.columns.map((column, index) => ({ column, index })).filter(({ index }) => !scope || (index >= scope.startColumn && index <= scope.endColumn));
-	const rowIndexes = state.page.rows.map((_, index) => index).filter((index) => !scope || (index >= scope.startRow && index <= scope.endRow));
+	const columns = state.page.columns.map((column, index) => ({ column, index })).filter(({ index }) => !scope || (scope.columnIndexes ? scope.columnIndexes.has(index) : index >= scope.startColumn && index <= scope.endColumn));
+	const rowIndexes = state.page.rows.map((_, index) => index).filter((index) => !scope || (scope.rowIndexes ? scope.rowIndexes.has(index) : index >= scope.startRow && index <= scope.endRow));
 	const table = document.createElement("table");
 	table.className = "print-table";
 	const widths = [...(settings.rowNumbers ? [rowNumberWidth] : []), ...columns.map(({ column }) => column.width || 120)];

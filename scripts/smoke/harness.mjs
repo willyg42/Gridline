@@ -469,6 +469,8 @@ async function runSmoke(features) {
 		const debugPort = await freePort();
 		// startServer runs the app on a port of its own, with `more` environment, and
 		// answers its address. A feature may start another beside the shared one.
+		// Starting at sign-in is registered in this folder, never on the computer.
+		const signInFolder = path.join(temp, "sign-in");
 		const startServer = async (more = {}) => {
 			const appPort = await freePort();
 			const server = spawn(binary, [], {
@@ -484,6 +486,7 @@ async function runSmoke(features) {
 					"GRIDLINE_ACCESS_TOKEN": accessToken,
 					// Keep saved connections out of the developer's real profile.
 					APPDATA: temp, XDG_CONFIG_HOME: temp, HOME: temp,
+					GRIDLINE_SIGN_IN_FOLDER: signInFolder,
 					...more,
 				},
 				stdio: "ignore",
@@ -493,6 +496,7 @@ async function runSmoke(features) {
 			await waitForHttp(address + "/api/v1/health");
 			return address;
 		};
+		startServer.signInFolder = signInFolder;
 		const baseUrl = await startServer();
 
 		const browserArgs = [

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerActions } from "./actions.js";
 import { fakeActions, loadBrowserModules } from "./test-env.js";
 
-const [{ state }, { layoutOf, markerLegend, nothingToSort, cutShortSortNote, keptAcross, flatRowOrder, largeMoney, largestOffer, leaveOutPartialPeriods, partialComparisonNote, pivotPendingText, pivotRuleKey, sortByColumnValue, sortedText, sortPivotColumn, sortPivotRows, staleText, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
+const [{ state }, { layoutOf, markerLegend, marksExplained, nothingToSort, cutShortSortNote, keptAcross, flatRowOrder, largeMoney, largestOffer, leaveOutPartialPeriods, partialComparisonNote, pivotPendingText, pivotRuleKey, sortByColumnValue, sortedText, sortPivotColumn, sortPivotRows, staleText, varianceText }] = await loadBrowserModules(["./state.js", "./pivot-grid.js"]);
 
 function setUp(rowRule) {
 	const calls = fakeActions();
@@ -209,6 +209,11 @@ test("a pivot kept after its rows changed says whether it is updating or waits f
 test("the banner explains F and U once they are shown", () => {
 	assert.equal(markerLegend(3), " · F = better, U = worse");
 	assert.equal(markerLegend(0), "");
+	// firstrun (round 35): the letters are explained right above them, once for each value.
+	const explain = marksExplained();
+	const change = { function: "sum", column: "net", showAs: "percentDiffFromPreviousColumn" };
+	const under = (measure) => { const cell = { dataset: {} }; explain(cell, measure); return cell.dataset.marks; };
+	assert.deepEqual([under({ function: "sum", column: "net" }), under(change), under(change), under({ ...change, letters: false }), under({ ...change })], [undefined, "F = better, U = worse", undefined, undefined, "F = better, U = worse"]);
 });
 
 // a11y (round 27): sorting a pivot from its cell menu was silent.

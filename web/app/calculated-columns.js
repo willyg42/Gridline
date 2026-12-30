@@ -20,6 +20,8 @@ import { buildCalculatedColumn, calculatedColumnTexts, columnLayoutWithout, form
 import { editRefusal, refuseEdit } from "./protection.js";
 import { cellsAsColumnNames } from "./formula-columns.js";
 import { bareColumnHint } from "./bare-columns.js";
+import { isColumnTotal, ownExamples, readsByLetter, wholeColumnsAsNames } from "./column-total.js";
+import { blankSheetFormula } from "./blank-sheet-formula.js";
 import { sheetRangeProblem } from "./calculated-specs.js";
 import { rangeNumberFormat, sheetReader } from "./sheet-references.js";
 import { restrictedFormulaNote, restrictedReached } from "./restricted-columns.js";
@@ -34,6 +36,16 @@ const demoLookup = "LOOKUP from another Snowflake table runs once you connect to
 // compileWithSheets also checks that the blank-sheet ranges a formula reads
 // can be sent with it.
 function compileWithSheets(expression, columns) {
+	try {
+		return compileChecked(expression, columns);
+	} catch (error) {
+		// An example of how to write it names columns this table has.
+		error.message = ownExamples(error.message, expression, columns, state.columnLayout?.restricted);
+		throw error;
+	}
+}
+
+function compileChecked(expression, columns) {
 	const compiled = compileCalculatedExpression(expression, columns);
 	const problem = sheetRangeProblem(expression, state.worksheets) || splitAloneProblem(expression, "[Campaign]") || textFormatProblem(expression, textFormatSupported) || (onDemoData() && /(?<![A-Z])LOOKUP\s*\(/i.test(expression.replace(/"[^"]*"|\[[^\]]*\]/g, "")) ? demoLookup : "");
 	if (problem) throw new Error(problem);
@@ -112,11 +124,16 @@ function restrictedNote(expression, labels = restrictedLabels(expression)) {
 }
 
 // rowCells is the formula being typed with any cells named by letter (=E2/F2)
-// read as this row's columns, by the letters on screen (see formula-columns.js).
+// read as this row's columns, by the letters on screen (see formula-columns.js),
+// and a whole column (=SUM(E:E)) as the column it is.
+const shownColumns = () => (state.pivotResult ? [] : state.page?.columns || []);
 function rowCells() {
-	const columns = state.pivotResult ? [] : state.page?.columns || [];
-	return cellsAsColumnNames(elements.calculatedColumnFormula.value, columns);
+	const whole = wholeColumnsAsNames(elements.calculatedColumnFormula.value, shownColumns());
+	return { ...cellsAsColumnNames(whole.expression, shownColumns()), whole: whole.changed };
 }
+
+// The formula Put it on a blank sheet would type there.
+let toBlankSheet = "";
 
 // validateCalculatedFormulaDraft shows the assistant and the hint for the
 // formula being typed, and returns whether it can be saved.
@@ -139,16 +156,32 @@ function validateCalculatedFormulaDraft() {
 	if (hint.valid && cells.changed.length) {
 		const named = [...new Map(cells.changed.map((cell) => [cell.reference, cell])).values()];
 		hint.message = `Each row reads its own ${named.map((cell) => `${cell.label} (${cell.reference.replace(/\d+$/, "")})`).join(", ")}. Saved as ${cells.expression}`;
+	} else if (hint.valid && cells.whole.length) hint.message = `${[...new Set(cells.whole.map((column) => `${column.reference.toUpperCase()} is all of ${column.label}`))].join(", ")}. Saved as ${cells.expression}`;
+	// One figure for a whole column is no column of the table: it is said, with
+	// where it belongs, whether or not a calculated column could hold it.
+	const moved = !state.editingCalculatedColumnId && diagnostic.state !== "incomplete" && isColumnTotal(cells.expression) ? blankSheetFormula(elements.calculatedColumnFormula.value) : "";
+	if (moved) {
+		// MAX(E:E) has no form by name: MAX([Net sales]) is each row's own value.
+		if (readsByLetter(cells.expression)) Object.assign(hint, { valid: false, error: true });
+		hint.message = hint.valid
+			? `This is one total for the whole column, so every row would show the same figure. To see it once, put it on a blank sheet: ${moved}`
+			: `This works out one figure, not one for each row, so it belongs on a blank sheet: ${moved}`;
+		if (hint.valid) hint.warning = true;
+	}
+	if (elements.calculatedToBlankSheet) {
+		elements.calculatedToBlankSheet.hidden = !moved;
+		toBlankSheet = moved;
 	}
 	// A formula over a restricted column works, but says so: it shows the
 	// restricted values again, worked out.
 	if (hint.valid) {
 		const note = restrictedNote(cells.expression);
 		if (note) {
-			hint.message = note;
+			hint.message = moved ? `${hint.message}. ${note}` : note;
 			hint.warning = true;
 		}
-		if (readsWholeColumns(cells.expression)) hint.message = [hint.message, wholeTableNote(cells.expression, state)].filter(Boolean).join(" ");
+		const covers = readsWholeColumns(cells.expression) ? wholeTableNote(cells.expression, state) : "";
+		if (covers) hint.message = `${hint.message.replace(/[^.]$/, "$&.")} ${covers}`;
 	}
 	// A name already used is said by the name until it changes, whatever the
 	// formula's own check says after it.
@@ -213,10 +246,12 @@ export function openCalculatedColumnDialog(column = null, { formula = "" } = {})
 	elements.calculatedColumnHint.className = "calculated-column-hint";
 	elements.calculatedColumnHint.textContent = texts.hint;
 	elements.calculatedColumnFormula.setAttribute("aria-invalid", "false");
+	if (elements.calculatedToBlankSheet) elements.calculatedToBlankSheet.hidden = true;
 	openDocked(elements.calculatedColumnDialog, "calculated-column", { onReplaced: keepDraft });
 	(column && formula ? elements.calculatedColumnFormula : elements.calculatedColumnName).focus();
 	if (column) openedDraft = draftTexts();
-	if (formula) elements.calculatedColumnFormula.value = formula;
+	// Whole columns typed by letter are shown by name, as they are saved.
+	if (formula) elements.calculatedColumnFormula.value = wholeColumnsAsNames(formula, shownColumns()).expression;
 	if (!column) openedDraft = draftTexts();
 	escapeWarned = false;
 	resetSaveButton();
@@ -514,6 +549,12 @@ export function registerCalculatedColumnEvents() {
 		state.editingCalculatedColumnId = "";
 	});
 	elements.deleteCalculatedColumn.addEventListener("click", deleteCalculatedColumn);
+	elements.calculatedToBlankSheet?.addEventListener("click", () => {
+		const formula = toBlankSheet;
+		elements.calculatedColumnDialog.close();
+		state.editingCalculatedColumnId = "";
+		actions.addBlankSheet(formula);
+	});
 	elements.calculatedColumnDialog.addEventListener("keydown", keepTypedDraft);
 	elements.calculatedColumnDialog.addEventListener("input", () => { escapeWarned = false; });
 	elements.calculatedColumnDialog.addEventListener("close", refreshFormulaHighlight);

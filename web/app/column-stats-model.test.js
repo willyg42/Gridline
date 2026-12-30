@@ -8,6 +8,7 @@ test("statistics are offered for exactly one whole column on a plain data view",
 	const one = { mode: "columns", anchorColumn: 1, focusColumn: 1 };
 	assert.equal(statisticsColumn(one, page, null).key, "net_sales");
 	assert.equal(statisticsColumn({ ...one, anchorColumn: 0 }, page, null), null, "two columns");
+	assert.equal(statisticsColumn({ ...one, others: [{ from: 1, to: null, first: "region", last: "region" }] }, page, null), null, "another area beside it");
 	assert.equal(statisticsColumn({ ...one, mode: "cells" }, page, null), null, "a cell range");
 	assert.equal(statisticsColumn(one, page, {}), null, "a pivot");
 	assert.equal(statisticsColumn(one, null, null), null, "nothing loaded");

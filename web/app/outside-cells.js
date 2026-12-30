@@ -4,7 +4,9 @@
 // do instead (a calculated column with the formula typed, or a blank sheet), rather than changing the cell picked before. Moving with the
 // keyboard, or a press on a cell, goes on from that cell as usual.
 import { actions } from "./actions.js";
+import { blankSheetFormula } from "./blank-sheet-formula.js";
 import { isBlankSheetSource } from "./blank-sheet-model.js";
+import { isColumnTotal, readsByLetter, wholeColumnsAsNames } from "./column-total.js";
 import { elements } from "./elements.js";
 import { setLiveText } from "./live-text.js";
 import { state } from "./state.js";
@@ -110,8 +112,14 @@ export function sayNoCells() {
 		return;
 	}
 	const formula = isFormula(typed) ? typed : "";
-	showToast(`No cells here: this is a table from Snowflake. ${formula ? "Press Enter to add it as a calculated column, worked out for every row, or use" : "Add a calculated column to work something out for every row, or"} a blank sheet to type freely.`, [
+	// What was typed goes along to the blank sheet, pointing at this worksheet.
+	const moved = formula ? blankSheetFormula(formula) : "";
+	// MAX(E:E) and the like have no form as a calculated column.
+	const everyRow = moved && !readsByLetter(wholeColumnsAsNames(formula, state.page?.columns || []).expression);
+	const advice = moved && isColumnTotal(formula) ? `A total of a whole column belongs on a blank sheet: choose Blank sheet to put it there.${everyRow ? " Enter adds it as a calculated column, the same figure on every row." : ""}`
+		: `${formula ? "Press Enter to add it as a calculated column, worked out for every row, or use" : "Add a calculated column to work something out for every row, or"} a blank sheet to type freely.`;
+	showToast(`No cells here: this is a table from Snowflake. ${advice}`, [
 		{ label: formula ? offeredFormula(formula) : "Add calculated column", run: () => (formula ? actions.addCalculatedColumn(formula) : actions.addCalculatedColumn()) },
-		{ label: "Blank sheet", run: () => actions.addBlankSheet() },
+		{ label: "Blank sheet", run: () => (moved ? actions.addBlankSheet(moved) : actions.addBlankSheet()) },
 	]);
 }
