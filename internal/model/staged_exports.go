@@ -54,6 +54,13 @@ type StagedExport struct {
 	// the server: a column restricted later keeps the file from being
 	// downloaded.
 	RulesAtStart []string `json:"rulesAtStart,omitempty"`
+	// What the sheet keeps from the file, and the names of the table's fields
+	// and their declared types, for the job's record.
+	HiddenColumns []string          `json:"hiddenColumns,omitempty"`
+	NotesLeftOut  int               `json:"notesLeftOut,omitempty"`
+	TypedLeftOut  int               `json:"typedLeftOut,omitempty"`
+	Labels        map[string]string `json:"labels,omitempty"`
+	SourceTypes   map[string]string `json:"sourceTypes,omitempty"`
 	// Connection names the added connection the job runs on; empty is the main
 	// one. Every later step (checking, downloading, removing) uses it.
 	Connection string `json:"connection,omitempty"`

@@ -117,7 +117,7 @@ func viewStagedExport(job model.StagedExport) stagedExportView {
 }
 
 // start records a job and submits its query.
-func (store *stagedExportStore) start(ctx context.Context, exporter model.StagedExporter, owner, connection, asOf string, spec model.QuerySpec, restricted, rules []string, fileName, format string) (model.StagedExport, error) {
+func (store *stagedExportStore) start(ctx context.Context, exporter model.StagedExporter, owner, connection, asOf string, spec model.QuerySpec, restricted, rules []string, fileName, format string, record model.StagedExport) (model.StagedExport, error) {
 	id, err := newOpaqueID()
 	if err != nil {
 		return model.StagedExport{}, err
@@ -126,6 +126,7 @@ func (store *stagedExportStore) start(ctx context.Context, exporter model.Staged
 	job := model.StagedExport{
 		ID: id, Owner: owner, Connection: connection, AsOf: asOf, Spec: spec, RestrictedColumns: restricted, RulesAtStart: rules, FileName: fileName, Format: format, RowLimit: store.rowLimit,
 		Phase: model.StagedQuerying, CreatedAt: now, ExpiresAt: now.Add(stagedKeepFor),
+		HiddenColumns: record.HiddenColumns, NotesLeftOut: record.NotesLeftOut, TypedLeftOut: record.TypedLeftOut, Labels: record.Labels, SourceTypes: record.SourceTypes,
 	}
 	if err := store.repository.Create(ctx, job, store.limits); err != nil {
 		return model.StagedExport{}, err
@@ -452,7 +453,11 @@ func (app application) startStagedExport(w http.ResponseWriter, r *http.Request,
 		app.writeProviderError(w, "start staged export", err)
 		return
 	}
-	job, err := app.staged.start(r.Context(), exporter, principalFrom(r.Context()).ID, connectionFrom(r.Context()), asOfText(r.Context()), spec, restrictedKeys(request.RestrictedColumns), inForce, fileName, format.Name)
+	record := model.StagedExport{HiddenColumns: restrictedKeys(request.HiddenColumns), NotesLeftOut: leftOutCount(request.NotesLeftOut), TypedLeftOut: leftOutCount(request.TypedLeftOut)}
+	if provider, err := app.providerFor(r.Context()); err == nil {
+		record.Labels, record.SourceTypes = app.recordFields(r.Context(), provider, spec.Source, spec.CalculatedColumns)
+	}
+	job, err := app.staged.start(r.Context(), exporter, principalFrom(r.Context()).ID, connectionFrom(r.Context()), asOfText(r.Context()), spec, restrictedKeys(request.RestrictedColumns), inForce, fileName, format.Name, record)
 	if err != nil {
 		app.auditNotDone(r, asked)
 	}

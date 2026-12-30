@@ -74,13 +74,21 @@ function collectView() {
 // withPartialMarks keeps a file of a pivot saying which periods are partial,
 // though the screen's tags are drawn and no part of the words: such a column's
 // heading ends " (partial)", and where rows are partial periods a last column,
-// Partial period, says which, so every other column still reads as it did.
+// Partial period, says which, so every other column still reads as it did. A
+// month covered only in part in a pivot of months of the year by years has no
+// heading or row of its own: that column then names the months of the line's cells.
 export function withPartialMarks(heading, lines, textOf) {
 	const headers = heading.map((cell) => `${cell.textContent}${cell.dataset?.partial ? " (partial)" : ""}`);
 	const rows = lines.map((line) => line.map(textOf));
-	const partial = lines.map((line) => line.some((cell) => (cell.classList?.contains("pivot-row-label") || cell.classList?.contains("pivot-field-label")) && cell.dataset?.partial));
-	if (!partial.includes(true)) return { headers, rows };
-	return { headers: [...headers, "Partial period"], rows: rows.map((row, index) => [...row, partial[index] ? "yes" : ""]) };
+	const marks = lines.map((line) => {
+		if (line.some((cell) => (cell.classList?.contains("pivot-row-label") || cell.classList?.contains("pivot-field-label")) && cell.dataset?.partial)) return "yes";
+		// A value merely worked out from a partial period is not one of it.
+		const own = line.filter((cell, at) => cell.classList?.contains("pivot-partial") && !cell.classList.contains("pivot-partial-drawn") && cell.dataset?.partial && cell.dataset.partial !== heading[at]?.dataset?.partial);
+		const months = [...new Set(own.map((cell) => cell.dataset.partial))];
+		return months.length ? `yes: ${months.join("; ")}` : "";
+	});
+	if (!marks.some(Boolean)) return { headers, rows };
+	return { headers: [...headers, "Partial period"], rows: rows.map((row, index) => [...row, marks[index]]) };
 }
 
 // pastedCutLines are a line for each formula that reads cells pasted from a cut

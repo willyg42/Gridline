@@ -2206,7 +2206,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   formats included, always in the light theme. Each worksheet remembers its
   page setup, and printing from the browser's own menu uses it too. Ctrl+P waits
   while another dialog is open or a cell is being edited.
-- **Export view as CSV** saves what is on screen. **Export all rows** streams
+- **Export view as CSV** saves what is on screen. A pivot of months of the
+  year by years has a last column, **Partial period**, that names the months
+  covered only in part on each line. **Export all rows** streams
   the whole filtered result from Snowflake as CSV, TSV, JSON Lines, Parquet or
   Excel, up to 1,000,000 rows by default. CSV, TSV and Excel columns are headed as in
   the grid (*Target sales*); columns shown under the same name keep the table's
@@ -2262,7 +2264,8 @@ desktop app, after **File › Save**, it autosaves to that file.
   0700-record.txt`), and an email attaches both. A very large
   export prepared in Snowflake has a **Record** button beside it in **File ›
   Exports** that saves the note, with the rows written, whether the result is
-  complete, the warehouse query ID and the file names.
+  complete, the warehouse query ID and the file names. The note names fields as
+  the grid does and lists the hidden columns the file is without.
 - With a pivot showing, the same items read **Export full pivot**: they save
   every cell of the pivot, not only the cells on screen. A CSV, TSV, JSON Lines
   or Parquet file is a flat table with one line per row and column combination

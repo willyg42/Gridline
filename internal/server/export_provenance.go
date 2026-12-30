@@ -579,10 +579,19 @@ func (app application) withRecordContext(ctx context.Context, provider any, tick
 			ticket.Compute = &model.ExportCompute{Warehouse: info.Warehouse, Size: info.WarehouseSize, CreditsPerHour: info.CreditsPerHour}
 		}
 	}
-	labels, types := app.sourceFields(ctx, provider, source)
+	labels, types := app.recordFields(ctx, provider, source, calculated)
 	if compare := ticket.PivotOptions.Compare; ticket.Pivot != nil && compare != nil {
 		ticket.CompareLabels = app.sourceLabels(ctx, provider, compare.Source)
 	}
+	ticket.Labels = labels
+	ticket.SourceTypes = types
+	return withoutRestrictedValues(ticket)
+}
+
+// recordFields are sourceFields as a record names them: calculated columns by
+// their names, and columns a table rule withholds by theirs.
+func (app application) recordFields(ctx context.Context, provider any, source string, calculated []model.CalculatedColumnSpec) (map[string]string, map[string]string) {
+	labels, types := app.sourceFields(ctx, provider, source)
 	for _, column := range calculated {
 		if column.Name != "" {
 			labels[column.Key] = column.Name
@@ -596,9 +605,7 @@ func (app application) withRecordContext(ctx context.Context, provider any, tick
 			}
 		}
 	}
-	ticket.Labels = labels
-	ticket.SourceTypes = types
-	return withoutRestrictedValues(ticket)
+	return labels, types
 }
 
 // sourceLabels are a source's field names as the grid shows them, by key;

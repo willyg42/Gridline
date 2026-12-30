@@ -40,13 +40,16 @@ covers every feature in detail.
 1. Download Gridline for Windows, macOS or Linux from the
    [releases page](https://github.com/willyg42/Gridline/releases).
    - **Desktop app** (`gridline-desktop`): opens in its own window. On Windows,
-     open a saved `.gridline` file with **File ▸ Open**. Double-clicking the
-     file does not open it yet.
+     once it has run, double-clicking a saved `.gridline` file opens it there.
    - **Browser version** (`gridline`): opens in your web browser. It only
      answers the browser it opened, or one that used the link shown in its window.
-2. Unzip it and run it. The macOS downloads can arrive up to an hour after the
-   others, when GitHub is short of macOS machines. Builds are not signed yet, so Windows or macOS
-   may ask you to confirm the first launch.
+2. Unzip it and run `gridline.exe` (or `gridline-desktop.exe`) on Windows, or
+   the program of the same name elsewhere. To keep using it, put the program in
+   a folder of your own that will not move. The macOS downloads can arrive up
+   to an hour after the others, when GitHub is short of macOS machines. Builds
+   are not signed yet, so Windows or macOS may ask you to confirm the first
+   launch (on Windows, **More info**, then **Run anyway**). The browser version
+   runs for as long as its console window is open.
 3. Choose **Explore the demo data** to look around with a sample table of 1.2
    billion rows (and a small table of monthly sales targets beside it), or
    **Connect to Snowflake** to use your own.
@@ -73,6 +76,35 @@ exports and emails…**) starts it for you; it is off until you tick it.
 
 Gridline only accepts connections from your own computer, so nobody else on the
 network can use your sign-in.
+
+## Email yourself a weekly report
+
+1. Open a table, or try the demo data, and build what you want to receive, such
+   as a **Pivot** with a **Chart**.
+2. Choose **Email…** above the pivot (or **File › Scheduled exports and
+   emails…**). It starts as every Monday at 07:00. Type your address in
+   **Email to**.
+3. Choose **Email settings…** and type your own address under **Send from**. For
+   Gmail, Yahoo and iCloud the server is filled in, and you need an **app
+   password**, not your usual one (the dialog links to where you make it; Gmail
+   asks for 2-Step Verification first). Outlook.com accounts cannot be used to
+   send. **Send test email**, then **Save**.
+4. Choose **Schedule**, then **Run now** to see the email arrive today.
+5. Tick **Start Gridline when I sign in to this computer** so it is running when
+   the report is due. The computer must be on, awake and signed in; a run missed
+   otherwise happens once when Gridline next starts. With your own Snowflake
+   account, tick **Remember this connection** too, and use a key pair, access
+   token or password so that it can sign in by itself (single sign-on cannot).
+
+## Updating to a new version
+
+Quit the Gridline that is running first: close its console window or desktop
+window, or, if it started by itself at sign-in, use **Quit Gridline** in
+**File › Scheduled exports and emails…**. A new version started while the old
+one runs only opens the old one. Then replace the old program with the new one
+in the same folder. Schedules, email settings, saved connections and saved
+`.gridline` files carry over. If you put the new program somewhere else, tick
+**Start Gridline when I sign in** again.
 
 ## For administrators and developers
 
