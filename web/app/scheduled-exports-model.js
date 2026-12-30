@@ -150,7 +150,7 @@ export function emailToText(schedule) {
 	const to = schedule.emailTo || [];
 	if (!to.length) return "";
 	const people = to.length <= 3 ? to.join(", ") : `${to.slice(0, 2).join(", ")} and ${to.length - 2} more`;
-	return `Emails ${people}${schedule.onlyWithRows ? ", but not when the export has no rows (unless its dates have no data at all)" : ""}${schedule.intro ? `, opening “${schedule.intro.length > 60 ? `${schedule.intro.slice(0, 59)}…` : schedule.intro}”` : ""}`;
+	return `Emails ${people}${schedule.onlyWithRows ? ", but skips a run with no rows" : ""}${schedule.intro ? `, opening “${schedule.intro.length > 60 ? `${schedule.intro.slice(0, 59)}…` : schedule.intro}”` : ""}`;
 }
 
 // parseRecipients splits typed addresses on commas, semicolons or new lines,
@@ -216,7 +216,7 @@ export function recipientsProblem(list, mailConfigured) {
 	return "";
 }
 
-export const setUpEmailFirst = "Set up email first: choose Email settings below.";
+export const setUpEmailFirst = "Set up email first: choose Email settings.";
 
 // namesText lists schedules by name, the first few of a long list.
 export function namesText(names) {
@@ -355,11 +355,14 @@ export function timingBody(form) {
 	return timing;
 }
 
+// skipNote says when Skip the email when there are no rows sends one all the same.
+export const skipNote = "Skip the email when there are no rows: the file is still written, and an email is still sent, with a warning, when the table has no data at all for the dates asked for, as the data is then most likely late.";
+
 // scheduleFacts is what the form says a schedule sends: `facts`, a few short
 // lines starting with whether there is a chart, and `more`, for whoever opens
 // "More about this file". What a file lacks that the sheet shows is a fact,
 // never folded away. `plain` names the values written as plain values.
-export function scheduleFacts({ pivot = false, format = "csv", chart = null, chartWritten = false, wholePeriods = false, latestPeriods = 0, other = false, leftOut = "", everyRow = "", plain = [], columns = "", size = "", typed = "", colours = "", notes = "" }) {
+export function scheduleFacts({ pivot = false, format = "csv", chart = null, chartWritten = false, wholePeriods = false, latestPeriods = 0, other = false, leftOut = "", everyRow = "", plain = [], columns = "", size = "", typed = "", colours = "", notes = "", emails = false }) {
 	const excel = format === "xlsx";
 	const what = !pivot
 		? "Every row of this view, with its filters, search, sort and columns."
@@ -378,6 +381,7 @@ export function scheduleFacts({ pivot = false, format = "csv", chart = null, cha
 			plain.length ? `${plain.join(" and ")} ${plain.length === 1 ? "is" : "are"} written as plain values; the headings say so.` : "",
 			colours,
 			notes.trim(),
+			emails ? skipNote : "",
 			"For several sheets in one file, schedule it as Excel, then show each other view or pivot and choose Add this view on the schedule.",
 		].filter(Boolean),
 	};
@@ -613,9 +617,9 @@ export function automaticBase(name, every) {
 // when it next runs, where its files go, and whom they are emailed to.
 export function savedText(saved, folderName, locale) {
 	const next = whenText(saved.next, locale);
-	const emailed = saved.emailTo?.length ? ` Each one is emailed to ${saved.emailTo.join(", ")}${saved.onlyWithRows ? ", except when it has no rows (unless its dates have no data at all)" : ""}.` : "";
+	const emailed = saved.emailTo?.length ? ` Each one is emailed to ${saved.emailTo.join(", ")}${saved.onlyWithRows ? ", except when there are no rows" : ""}.` : "";
 	if (saved.zone) return `Scheduled: ${saved.name}${next ? `, next run ${next}` : ""}. The server runs it as you, with your computer off.${emailed}`;
-	return `Scheduled: ${saved.name}${next ? `, next run ${next}` : ""}. Files are written to the ${folderName} folder while Gridline is running.${emailed}`;
+	return `Scheduled: ${saved.name}${next ? `, next run ${next}` : ""}. Files go to the ${folderName} folder.${emailed}`;
 }
 
 const chartKinds = { bar: "bar chart", horizontal_bar: "horizontal bar chart", stacked_bar: "stacked bar chart", line: "line chart", pie: "pie chart", donut: "donut chart", scatter: "scatter chart", kpi: "KPI card", waterfall: "waterfall chart" };

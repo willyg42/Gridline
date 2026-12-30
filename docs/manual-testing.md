@@ -1492,12 +1492,12 @@ the owner and should be run on every release.
 2. Choose it: the pivot keeps the 100 restaurants with the largest Net sales, largest first, with Total of all rows, and the button goes away. Sort and filter rows shows Top/Bottom 100.
 3. With a column field, a ranking already set, or no value, the button is not shown.
 
-## Don't send an email when the export has no rows
+## Skip the email when there are no rows
 
-1. Set up Email settings, then schedule a pivot of Region then Restaurant, Sum of Net sales, with a value filter that keeps nothing, emailed to a test address with **Don't send an email when the export has no rows, unless its dates have no data at all** ticked.
-2. Run now: the file is written and the run log says *Not emailed: no rows this time, as asked*. The schedule's line reads *Emails …, but not when the export has no rows (unless its dates have no data at all)*.
+1. Set up Email settings, then schedule a pivot of Region then Restaurant, Sum of Net sales, with a value filter that keeps nothing, emailed to a test address with **Skip the email when there are no rows** ticked.
+2. Run now: the file is written and the run log says *Not emailed: no rows this time, as asked*. The schedule's line reads *Emails …, but skips a run with no rows*.
 3. Loosen the filter so it keeps a few restaurants and Run now: the message is sent and lists each kept row named by its region and restaurant (*West · R1186*).
-4. Under **Email…**, untick **Don't send an email when the export has no rows, unless its dates have no data at all** and Save: the line no longer says so.
+4. Under **Email…**, untick **Skip the email when there are no rows** and Save: the line no longer says so.
 
 ## Late data is not a clean run
 
@@ -1799,7 +1799,7 @@ the owner and should be run on every release.
 
 1. Pivot the demo by Business date (month): the info bar reads *… · Business date: Oct 28, 2025 – Oct 27, 2026 · latest whole month Sep 2026*. Tick *Leave out partial periods* and Update: it reads *whole months only, Nov 1, 2025 – Sep 30, 2026* once.
 2. Open Connect to Snowflake: the sign-in hint, the private key wording, the line on credits, *Show how many rows a table has* under More options, and the line about passwords not remembered all show.
-3. Open Schedule: *Runs only while Gridline is running.* shows under the time.
+3. Open Schedule: *Schedules run only while Gridline is running.* shows once, with the switch that starts Gridline at sign-in.
 4. In Email settings, send a test to a server that refuses it, then Save: the message says the last test failed and emails may not arrive.
 
 ## Chart footnote, note corner, date Top 10, Run now line

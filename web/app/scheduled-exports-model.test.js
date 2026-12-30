@@ -63,6 +63,7 @@ test("the schedule form lists what is sent in a few lines, the chart first, and 
 	assert.deepEqual(pivot.facts, ["With its chart: bar chart, Sum of Net sales by Region.", "This pivot laid out as it is shown, with its filters, totals and order.", "Only the latest two whole periods in the data are kept, worked out again on each run."]);
 	assert.deepEqual(pivot.more.slice(0, 2), ["Running total and % of row total are written as plain values; the headings say so.", "The cell note is not in the file."]);
 	assert.match(pivot.more.at(-1), /^For several sheets in one file/);
+	assert.match(scheduleFacts({ emails: true }).more.at(-2), /^Skip the email when there are no rows: .* an email is still sent, with a warning, when the table has no data at all/);
 	const csv = scheduleFacts({ pivot: true, format: "csv", wholePeriods: true, leftOut: "Values from T are not in the file: T has no Status field.", typed: typedNote(1) });
 	assert.deepEqual(csv.facts, ["No chart: only an Excel file has one.", "Every cell of this pivot, with its filters, one line per row and column.", "Partial periods are left out, worked out again on each run.", "Values from T are not in the file: T has no Status field.", typedNote(1)], "what the file lacks is never folded away");
 	assert.match(scheduleFacts({ pivot: true, format: "csv", other: true }).facts[1], /but not its Other row: only an Excel file has that\.$/);
@@ -238,7 +239,7 @@ test("an exceptions report can email only when it has rows", () => {
 	const body = scheduleBody({ name: "Late stores", every: "day", at: "07:00", emailTo: ["ana@example.com"], onlyWithRows: true }, {});
 	assert.equal(body.onlyWithRows, true);
 	assert.equal("onlyWithRows" in scheduleBody({ name: "Late stores", every: "day", at: "07:00", onlyWithRows: true }, {}), false, "no one to email, nothing to hold back");
-	assert.equal(emailToText({ emailTo: ["ana@example.com"], onlyWithRows: true }), "Emails ana@example.com, but not when the export has no rows (unless its dates have no data at all)");
+	assert.equal(emailToText({ emailTo: ["ana@example.com"], onlyWithRows: true }), "Emails ana@example.com, but skips a run with no rows");
 	assert.equal(emailToText({ emailTo: ["ana@example.com"] }), "Emails ana@example.com");
 });
 
@@ -337,8 +338,8 @@ test("a new schedule is named for its sheet and how often it runs", () => {
 test("a saved schedule is named with when it next runs", () => {
 	const next = new Date(2026, 11, 27, 7, 0).toISOString();
 	const text = savedText({ name: "Worksheet 1 - Daily", next, emailTo: ["ana@example.com"], onlyWithRows: true }, "Scheduled exports", "en-US");
-	assert.match(text, /^Scheduled: Worksheet 1 - Daily, next run Sun, Dec 27, 7:00\sAM\. Files are written to the Scheduled exports folder while Gridline is running\. Each one is emailed to ana@example\.com, except when it has no rows \(unless its dates have no data at all\)\.$/);
-	assert.equal(savedText({ name: "A" }, "X"), "Scheduled: A. Files are written to the X folder while Gridline is running.");
+	assert.match(text, /^Scheduled: Worksheet 1 - Daily, next run Sun, Dec 27, 7:00\sAM\. Files go to the Scheduled exports folder\. Each one is emailed to ana@example\.com, except when there are no rows\.$/);
+	assert.equal(savedText({ name: "A" }, "X"), "Scheduled: A. Files go to the X folder.");
 });
 
 // first-time (round 26): Add this pivot stayed on for a schedule already sending it.

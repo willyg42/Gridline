@@ -2017,10 +2017,10 @@ desktop app, after **File › Save**, it autosaves to that file.
   menu and *Email this chart and its pivot…* under ⤓ on a chart open the same
   form. Give it a
   name (it starts as the sheet's name and how often it runs, such as
-  *Worksheet 1 - Daily*, and follows the **Every** choice until you type
+  *Worksheet 1 - Weekly*, and follows the **Every** choice until you type
   your own), a file type (Excel to start with for a pivot, laid out with its
-  chart), and when it runs: every day, every weekday (Monday to
-  Friday), once a week, or once a month on a day you choose (1st to 31st, or
+  chart), and when it runs: once a week to start with, every day, every weekday
+  (Monday to Friday), or once a month on a day you choose (1st to 31st, or
   the last day), at a time of day. A monthly schedule on a day a month lacks,
   such as the 31st, runs on that month's last day. Each run reads the table as it is
   then, with the view's filters, search and columns or the pivot's layout, and
@@ -2028,7 +2028,7 @@ desktop app, after **File › Save**, it autosaves to that file.
   as *Region-pack 2026-12-28 0630.csv*, to the *Scheduled exports* folder
   beside your saved connections. **Open folder** shows it. Once saved, the
   schedule is marked in the list and the dialog says *Scheduled: Worksheet 1 -
-  Daily, next run …*. That is all; **Schedule another view…** (or **pivot…**)
+  Weekly, next run …*. That is all; **Schedule another view…** (or **pivot…**)
   opens the form again for one more. The form lists what
   is sent, starting with whether the file has a chart, and **More about this
   file** has the rest. **Schedule** stays in view however many schedules are
@@ -2050,9 +2050,9 @@ desktop app, after **File › Save**, it autosaves to that file.
   Sep 1 and Sep 30*), the form warns that every run covers the same dates; change it
   to one such as Last calendar month or Last N days for dates that move on.
 - **Start Gridline when I sign in to this computer.** Schedules on your own
-  computer run only while Gridline does. This switch, under the schedules in
+  computer run only while Gridline does. This switch, beside that sentence in
   **File › Scheduled exports and emails…**, has the computer start it for you
-  each time you sign in. It is off until you tick it, needs no administrator,
+  each time you sign in; **What a run needs** under it has the rest. It is off until you tick it, needs no administrator,
   and is offered in words once, with your first schedule. Untick it to stop.
   - It is still needed that the computer is on and awake at that time, and that
     you are signed in to it. A run missed otherwise happens once when Gridline
@@ -2150,7 +2150,7 @@ desktop app, after **File › Save**, it autosaves to that file.
   left out because of a restricted column.*), as the file's Provenance sheet
   does; a filter on a restricted column is named without its
   value. The schedule form warns before you schedule a view or pivot that is
-  filtered or sorted by one. Tick **Don't send an email when the export has no rows, unless its dates have no data at all** (or
+  filtered or sorted by one. Tick **Skip the email when there are no rows** (or
   set it under **Email…**) and a run with no data rows, only its
   totals, is not sent: the run log says *Not emailed: no rows this time, as
   asked*, and the file is still written. Late data is not a clean run: when the

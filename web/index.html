@@ -940,7 +940,7 @@
 	<ul class="server-workbook-list" id="scheduledExportsList" aria-label="Scheduled exports"></ul>
 	<form class="schedule-form" id="scheduleForm">
 	  <h3 id="scheduleHeading">Schedule this view</h3>
-	  <p class="schedule-what" id="scheduleNeeds" hidden>Sending it by email needs Gridline open at that time and your mail server: ask IT for its name, port, security type and sign-in.</p>
+	  <p class="schedule-what" id="scheduleNeeds" hidden></p>
 	  <ul class="schedule-what schedule-facts" id="scheduleWhat" aria-labelledby="scheduleHeading"></ul>
 	  <details class="schedule-what schedule-more" id="scheduleMore" hidden><summary>More about this file</summary><ul class="schedule-facts" id="scheduleMoreList"></ul></details>
 	  <p class="schedule-what schedule-restricted" id="scheduleRestricted" hidden></p>
@@ -948,23 +948,23 @@
 	  <label>Name<input id="scheduleName" type="text" maxlength="80" autocomplete="off" required autofocus></label>
 	  <div class="schedule-when">
 		<label>File type<select id="scheduleFormat"><option value="csv">CSV</option><option value="xlsx">Excel (.xlsx)</option><option value="parquet">Parquet</option><option value="jsonl">JSON Lines</option><option value="tsv">TSV</option></select></label>
-		<label>Every<select id="scheduleEvery"><option value="day">Day</option><option value="weekday">Weekday (Monday to Friday)</option><option value="week">Week</option><option value="month">Month</option></select></label>
+		<label>Every<select id="scheduleEvery"><option value="day">Day</option><option value="weekday">Weekday (Monday to Friday)</option><option value="week" selected>Week</option><option value="month">Month</option></select></label>
 		<label id="scheduleWeekdayField" hidden>On<select id="scheduleWeekday"><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="0">Sunday</option></select></label>
 		<label id="scheduleMonthDayField" hidden>On the<select id="scheduleMonthDay"><option value="1">1st</option><option value="2">2nd</option><option value="3">3rd</option><option value="4">4th</option><option value="5">5th</option><option value="6">6th</option><option value="7">7th</option><option value="8">8th</option><option value="9">9th</option><option value="10">10th</option><option value="11">11th</option><option value="12">12th</option><option value="13">13th</option><option value="14">14th</option><option value="15">15th</option><option value="16">16th</option><option value="17">17th</option><option value="18">18th</option><option value="19">19th</option><option value="20">20th</option><option value="21">21st</option><option value="22">22nd</option><option value="23">23rd</option><option value="24">24th</option><option value="25">25th</option><option value="26">26th</option><option value="27">27th</option><option value="28">28th</option><option value="29">29th</option><option value="30">30th</option><option value="31">31st</option><option value="-1">Last day</option></select></label>
 		<label><span>At <span id="scheduleAtZone"></span></span><input id="scheduleAt" type="time" value="07:00" required></label>
 	  </div>
-	  <p class="schedule-what schedule-caveat" id="scheduleCaveat"><strong>Runs only while Gridline is running.</strong> On a laptop, keep Gridline open and the computer awake at that time; a run missed while it was closed happens once when Gridline next starts.</p>
 	  <label><span id="scheduleEmailLabel">Email to (optional)</span><input id="scheduleEmailTo" type="text" autocomplete="off" spellcheck="false" placeholder="name@company.com, another@company.com" aria-describedby="scheduleEmailHint"></label>
-	  <label class="check-field" id="scheduleOnlyWithRowsField"><input id="scheduleOnlyWithRows" type="checkbox"> Don't send an email when the export has no rows, unless its dates have no data at all</label>
-	  <label id="scheduleIntroField">Message (optional)<input id="scheduleIntro" type="text" maxlength="300" autocomplete="off" placeholder="Weekly sales by region: please send questions by Wednesday"></label>
 	  <p class="schedule-what" id="scheduleEmailHint"></p>
+	  <label class="check-field" id="scheduleOnlyWithRowsField" title="The file is still written. An email is still sent, with a warning, when the table has no data at all for the dates asked for: then the data is most likely late."><input id="scheduleOnlyWithRows" type="checkbox"> Skip the email when there are no rows</label>
+	  <label id="scheduleIntroField">Message (optional)<input id="scheduleIntro" type="text" maxlength="300" autocomplete="off" placeholder="Weekly sales by region: please send questions by Wednesday"></label>
 	</form>
 	<button class="button ghost schedule-another" id="scheduleAnother" type="button" hidden>Schedule another…</button>
-	<section class="schedule-start" id="signInStart" aria-label="Starting Gridline" hidden>
-	  <label class="check-field"><input id="signInStartOn" type="checkbox" aria-describedby="signInStartProblem signInStartHint signInStartAccount"> Start Gridline when I sign in to this computer</label>
+	<section class="schedule-start" id="signInStart" aria-label="When schedules run">
+	  <p id="scheduleCaveat">Schedules run only while Gridline is running.</p>
+	  <label class="check-field" id="signInStartField" hidden><input id="signInStartOn" type="checkbox" aria-describedby="scheduleCaveat signInStartProblem signInStartAccount"> Start Gridline when I sign in to this computer</label>
 	  <p class="schedule-problem" id="signInStartProblem" hidden></p>
-	  <p id="signInStartHint"></p>
 	  <p id="signInStartAccount" hidden></p>
+	  <details class="schedule-more" id="signInStartMore"><summary>What a run needs</summary><ul class="schedule-facts" id="signInStartHint"></ul></details>
 	  <button class="button ghost" id="signInStartQuit" type="button" title="Gridline started by itself and has no window to close. This stops it until it starts again." hidden>Quit Gridline</button>
 	</section>
 	</div>

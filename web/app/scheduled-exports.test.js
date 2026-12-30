@@ -72,7 +72,7 @@ test("scheduled exports: the form schedules the view that is showing", async (t)
 	assert.deepEqual(sent.export.filters, [{ column: "region", operator: "equals", value: "West" }], "the view's own filters");
 	assert.equal(sent.export.pageSize, undefined, "no paging travels with an export");
 	// first-time (round 25): the form starting afresh looked as if nothing was saved.
-	assert.equal(elements.scheduledExportsStatus.textContent, "Scheduled: West orders. Files are written to the Scheduled exports folder while Gridline is running.");
+	assert.equal(elements.scheduledExportsStatus.textContent, "Scheduled: West orders. Files go to the Scheduled exports folder.");
 	// first-time (round 26): a ready-made "Orders - Weekly (2)" invited the same
 	// schedule twice. The form starts afresh with no name, saying it is for another.
 	assert.equal(elements.scheduleName.value, "", "the next one's name is left to give");
@@ -163,7 +163,7 @@ test("before an email is scheduled, the form says what to ask IT for until the m
 		const button = listen(elements.scheduledExportsButton);
 		await scheduled.registerScheduledExportEvents();
 		await button.click();
-		return elements.scheduleNeeds.hidden;
+		return elements.scheduleEmailHint.hidden || !/ask IT for its name, port/.test(elements.scheduleEmailHint.textContent);
 	};
 	assert.equal(await open({ configured: false }), false);
 	assert.equal(await open({ configured: true }), true);

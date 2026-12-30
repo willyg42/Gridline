@@ -24,7 +24,7 @@ import { dimensionLabel } from "./field-keys.js";
 import { fileRulesNote } from "./conditional-format-model.js";
 import { leavesOutPartials } from "./latest-periods.js";
 import { groupOtherShown, otherShown } from "./pivot-other.js";
-import { addedSheetName, automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotRestrictedNote, queryRestrictedNote, restrictedUses, resumeQuestion, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, viewDifferences, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, fixedDatesNote, ranText, endingQuestion, missingEnding, missingEndingText, queryIdText, scheduleFacts, shortPivotSubject, setUpEmailFirst } from "./scheduled-exports-model.js";
+import { addedSheetName, automaticBase, cadenceText, runProblem, viewSizeNote, addressesProblem, addSheetProblem, ownerText, runLines, changedParts, columnsNote, restrictedLines, typedNote, changedText, definitionFingerprint, emailProblem, emailToText, holdsShowing, nameTaken, packSheetName, packSheets, parseRecipients, pivotRestrictedNote, queryRestrictedNote, restrictedUses, resumeQuestion, pivotSheetName, recipientsProblem, savedText, suggestedScheduleName, uniqueSheetName, viewDifferences, scheduleBody, scheduleDetail, scheduleFormProblem, sourceText, timingBody, fixedDatesNote, ranText, endingQuestion, missingEnding, missingEndingText, queryIdText, scheduleFacts, shortPivotSubject, setUpEmailFirst, skipNote } from "./scheduled-exports-model.js";
 import { lookedAtSchedules, registerScheduleNotice } from "./schedule-notice.js";
 import { showEmailOffer } from "./email-offer.js";
 import { loadMailServer, mailServer, openMailSettings, registerMailSettingsEvents } from "./mail-settings.js";
@@ -225,7 +225,7 @@ function render() {
 	if (status.dataset.error !== "true" && (!status.textContent || status.dataset.idle === "true")) {
 		setStatus(schedules.length
 			? whereText(folderName(folder))
-			: "No scheduled exports yet. Schedule the view or pivot that is showing below.", false, { idle: true });
+			: "No scheduled exports yet.", false, { idle: true });
 	}
 }
 
@@ -251,7 +251,7 @@ function scheduleItem(schedule) {
 	const name = document.createElement("span");
 	name.textContent = `${schedule.name} — ${sourceText(schedule)}`;
 	const line = document.createElement("span");
-	line.className = "detail";
+	line.className = "detail schedule-line";
 	line.textContent = scheduleDetail(schedule, (value) => number.format(value), undefined, { running: running.has(schedule.id) });
 	// For whoever looks the last run up; its Runs below has it in words.
 	line.title = queryIdText(schedule.lastQueryId);
@@ -299,8 +299,6 @@ function scheduleItem(schedule) {
 		info.append(made);
 	}
 	const runs = runLines(schedule, (value) => number.format(value));
-	// One run is listed too: it has its columns and query ID, which the card does not.
-	if (runs.length) info.append(runList(schedule, runs));
 	const sheets = packSheets(schedule);
 	if (sheets.length > 1) info.append(sheetList(schedule, sheets));
 	const deleteButton = rowAction("Delete", `Delete the schedule ${schedule.name}. ${writtenStayText()}`, () => askRemove(schedule, item, line, actions, deleteButton), schedule.name);
@@ -323,6 +321,9 @@ function scheduleItem(schedule) {
 	actions.push(rowAction(schedule.paused ? "Resume" : "Pause", schedule.paused ? `Run ${schedule.name} at its times again` : `Stop ${schedule.name} until you resume it; nothing else about it changes`, () => (schedule.paused && schedule.pausedBy ? askResume(schedule, item, line, actions) : pause(schedule)), schedule.name));
 	actions.push(deleteButton);
 	item.append(info, ...actions);
+	// Under the buttons, which a first run then leaves where they are. One run is
+	// listed too: it has its columns and query ID, which the card does not.
+	if (runs.length) item.append(runList(schedule, runs));
 	return item;
 }
 
@@ -447,9 +448,8 @@ function askInRow(schedule, item, line, actions, { asking, question, back, keepT
 	const restore = () => {
 		delete item.dataset.asking;
 		line.textContent = detail;
-		confirm.remove();
+		confirm.replaceWith(...actions);
 		keep.remove();
-		item.append(...actions);
 		back?.focus();
 	};
 	const confirm = rowAction(...confirmed, schedule.name);
@@ -472,8 +472,8 @@ function askInRow(schedule, item, line, actions, { asking, question, back, keepT
 			restore();
 		});
 	}
+	actions[0].before(keep, confirm);
 	for (const action of actions) action.remove();
-	item.append(keep, confirm);
 	keep.focus();
 }
 
@@ -492,10 +492,11 @@ function editEmail(schedule, item, line, actions) {
 	input.setAttribute("aria-label", `People ${schedule.name} emails its file to`);
 	const only = document.createElement("label");
 	only.className = "check-field schedule-email-only";
+	only.title = skipNote;
 	const onlyBox = document.createElement("input");
 	onlyBox.type = "checkbox";
 	onlyBox.checked = Boolean(schedule.onlyWithRows);
-	only.append(onlyBox, " Don't send an email when the export has no rows, unless its dates have no data at all");
+	only.append(onlyBox, " Skip the email when there are no rows");
 	const intro = document.createElement("input");
 	intro.type = "text";
 	intro.className = "schedule-email-edit schedule-intro-edit";
@@ -516,9 +517,8 @@ function editEmail(schedule, item, line, actions) {
 		input.remove();
 		only.remove();
 		intro.remove();
-		save.remove();
+		save.replaceWith(...actions);
 		cancel.remove();
-		item.append(...actions);
 		// Focus goes back to the Email… button the edit was opened from.
 		actions.find((action) => action.dataset.does === "Email")?.focus();
 	};
@@ -538,7 +538,7 @@ function editEmail(schedule, item, line, actions) {
 		delete item.dataset.asking;
 		await refresh();
 		focusRowAction(saved.id, "Email");
-		setStatus(to.length ? `${saved.name} emails each file to ${to.join(", ")}${saved.onlyWithRows ? ", except when it has no rows (unless its dates have no data at all)" : ""}.` : `${saved.name} no longer emails its file.`);
+		setStatus(to.length ? `${saved.name} emails each file to ${to.join(", ")}${saved.onlyWithRows ? ", except when there are no rows" : ""}.` : `${saved.name} no longer emails its file.`);
 	}, schedule.name);
 	save.classList.add("primary-action");
 	const cancel = document.createElement("button");
@@ -569,9 +569,9 @@ function editEmail(schedule, item, line, actions) {
 		});
 	}
 	line.textContent = hosting().hosted ? "Email each file to:" : "Email each file to (empty to stop):";
+	actions[0].before(save, cancel);
 	for (const action of actions) action.remove();
 	line.after(input, only, intro);
-	item.append(save, cancel);
 	input.focus();
 }
 
@@ -840,7 +840,7 @@ function syncForm() {
 		const known = pivotShowing ? 0 : exportRows({ filtered, matching: currentMatching(), tableRows: state.exactCount });
 		const estimate = known === null && !filtered ? Number(state.page?.approximateRows) || 0 : 0;
 		const { facts, more } = scheduleFacts({
-			format,
+			format, emails: !mailServer().unavailable,
 			...(pivotShowing ? pivotFacts() : { columns: columnsNote(state.page.columns, state.availableColumns, 8, { restricted: restrictedKeys(state.columnLayout) }) }),
 			size: viewSizeNote(known ?? estimate, { estimated: known === null, formatNumber: (value) => number.format(value) }),
 			// A run reads Snowflake, so values typed on this sheet are not in its file.
@@ -953,13 +953,12 @@ function syncEmail() {
 		if (element) element.hidden = !offered;
 	}
 	if (server.managed && elements.mailSettingsButton) elements.mailSettingsButton.hidden = true;
-	// Said before the form is filled in: whoever has no mail server set up must ask for it.
-	if (elements.scheduleNeeds) elements.scheduleNeeds.hidden = Boolean(server.configured) || (hosting().hosted ? Boolean(editing) : !offered);
+	if (elements.scheduleNeeds) elements.scheduleNeeds.hidden = !hosting().hosted || Boolean(server.configured) || Boolean(editing);
 	if (!offered || !elements.scheduleEmailHint) return;
 	elements.scheduleEmailHint.classList.remove("schedule-problem");
 	elements.scheduleEmailHint.textContent = server.managed ? managedMailText(server) : server.configured
 		? `Each run's file is emailed, attached, through ${server.host} from ${server.from}.`
-		: "To email each file, set up your mail server first with Email settings.";
+		: "To email it, set up your mail server once in Email settings: ask IT for its name, port, security type and sign-in.";
 }
 
 // savedOne says the form saved a schedule since the dialog opened: it then
